@@ -1,0 +1,932 @@
+/* R²z Aurora WLED · © 2026 Silverlight DevTech. All rights reserved. */
+/* Hub-less mode, used by the GitHub Pages build: an in-browser stand-in for the hub's /api that talks to the
+ * WLED lights directly. A secure (https) page may only reach plain-http lights on the home network in browsers
+ * with Local Network Access (Chrome / Edge 142+); the first request asks for permission. Everything the hub keeps
+ * in its data folder lives in this browser instead: small things in localStorage, firmware and backups in IndexedDB.
+ * This file mirrors server.py; keep the two in step. */
+(function () {
+  'use strict';
+  var HTTP_TIMEOUT = 4000;
+  var REPORT_REPO = 'lance6x5/wled-hub';
+  var STATE_KEYS = ['on', 'bri', 'transition', 'ps', 'pl', 'mainseg', 'udpn', 'nl'];
+  var SEG_KEYS = ['id', 'start', 'stop', 'on', 'bri', 'col', 'fx', 'pal', 'sx', 'ix', 'n', 'sel'];
+  var STATE_SKIP = ['ps', 'pl', 'lor', 'udpn', 'v', 'rb', 'time', 'tb'];
+  var LOOK_KEYS = ['col', 'fx', 'pal', 'sx', 'ix', 'c1', 'c2', 'c3', 'o1', 'o2', 'o3', 'si', 'm12', 'cct', 'on', 'bri'];
+  var PREF_KEYS = { favFx: 200, favPal: 200, favPresets: 200, recentColors: 12, sceneOrder: 500, deviceOrder: 500 };
+  var REPORT_LABEL = { bug: 'bug', idea: 'enhancement' };
+  var MAX_FIRMWARE = 16 * 1024 * 1024;
+  var STARTED = Date.now() / 1000;
+
+  function ApiError(msg, code) { var e = new Error(msg); e.code = code || 400; e.api = true; return e; }
+  function uid() { return Math.random().toString(16).slice(2, 10); }
+  function pick(obj, keys) { var o = {}; keys.forEach(function (k) { if (k in obj) o[k] = obj[k]; }); return o; }
+  function omit(obj, keys) { var o = {}; for (var k in obj) if (keys.indexOf(k) < 0) o[k] = obj[k]; return o; }
+  function clone(x) { return JSON.parse(JSON.stringify(x)); }
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+  // ---------------------------------------------------------------- storage
+  function kv(name, def) {
+    try { var v = localStorage.getItem('aurora.' + name); return v ? JSON.parse(v) : def; } catch (e) { return def; }
+  }
+  var db = { devices: kv('devices', {}), groups: kv('groups', []), scenes: kv('scenes', []), prefs: kv('prefs', {}),
+    reports: kv('reports', []), reportKey: kv('reportKey', {}) };
+  function save(k) { localStorage.setItem('aurora.' + k, JSON.stringify(db[k])); }
+
+  var idbPromise = null;
+  function idb() {
+    if (!idbPromise) idbPromise = new Promise(function (res, rej) {
+      var r = indexedDB.open('aurora-wled', 1);
+      r.onupgradeneeded = function () {
+        r.result.createObjectStore('firmware', { keyPath: 'name' });
+        r.result.createObjectStore('backups', { keyPath: 'name' });
+      };
+      r.onsuccess = function () { res(r.result); };
+      r.onerror = function () { rej(r.error); };
+    });
+    return idbPromise;
+  }
+  function idbDo(store, mode, fn) {
+    return idb().then(function (d) {
+      return new Promise(function (res, rej) {
+        var tx = d.transaction(store, mode), req = fn(tx.objectStore(store));
+        tx.oncomplete = function () { res(req && req.result); };
+        tx.onerror = function () { rej(tx.error); };
+      });
+    });
+  }
+  var idbAll = function (s) { return idbDo(s, 'readonly', function (o) { return o.getAll(); }); };
+  var idbGet = function (s, k) { return idbDo(s, 'readonly', function (o) { return o.get(k); }); };
+  var idbPut = function (s, v) { return idbDo(s, 'readwrite', function (o) { return o.put(v); }); };
+  var idbDel = function (s, k) { return idbDo(s, 'readwrite', function (o) { return o['delete'](k); }); };
+
+  // ---------------------------------------------------------------- talking to lights
+  // Private IP literals and .local names are recognised as local by the browser on their own; other names
+  // need the targetAddressSpace hint to be exempt from mixed-content blocking.
+  function localHint(host) {
+    var h = host.split(':')[0];
+    return /^\d+\.\d+\.\d+\.\d+$/.test(h) || /\.local$/i.test(h) || h === 'localhost' ? {} : { targetAddressSpace: 'local' };
+  }
+  function wledFetch(host, path, opts, timeout) {
+    var ctl = new AbortController(), t = setTimeout(function () { ctl.abort(); }, timeout || HTTP_TIMEOUT);
+    var o = Object.assign({ signal: ctl.signal, cache: 'no-store' }, localHint(host), opts);
+    return fetch('http://' + host + path, o).then(function (res) {
+      return res.text().then(function (text) { clearTimeout(t); return { status: res.status, ok: res.ok, text: text }; });
+    }, function (e) {
+      clearTimeout(t);
+      throw new Error(e && e.name === 'AbortError' ? 'timeout' : "can't reach it (is Local network access allowed for this page?)");
+    });
+  }
+  function wled(host, path, payload, timeout) {
+    var opts = payload == null ? { method: 'GET' } :
+      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) };
+    return wledFetch(host, path, opts, timeout).then(function (r) {
+      if (!r.ok) { var e = new Error('HTTP ' + r.status); e.status = r.status; throw e; }
+      try { return JSON.parse(r.text); } catch (x) { return r.text; }
+    });
+  }
+  function wledUpload(host, path, field, filename, blob, timeout) {
+    var fd = new FormData();
+    fd.append(field, blob, filename);
+    return wledFetch(host, path, { method: 'POST', body: fd }, timeout || 180000);
+  }
+  function stripHtml(t) { return String(t || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(); }
+  function probe(host, timeout) {
+    return wled(host, '/json/info', null, timeout || 1000).then(function (i) {
+      return i && typeof i === 'object' && 'ver' in i && 'leds' in i ? i : null;
+    }, function () { return null; });
+  }
+  function cleanHost(v) {
+    var h = String(v || '').trim().replace(/^https?:\/\//, '').split('/')[0];
+    if (!/^[A-Za-z0-9.\-]+(:\d{1,5})?$/.test(h)) throw ApiError('Invalid address: ' + v);
+    return h;
+  }
+  function slimInfo(info) {
+    var leds = info.leds || {}, wifi = info.wifi || {};
+    return { ver: info.ver, vid: info.vid, name: info.name, arch: info.arch, release: info.release, mac: info.mac, ip: info.ip,
+      product: info.product, uptime: info.uptime, leds: leds.count, rgbw: !!(leds.rgbw || ((leds.lc || 0) & 2)), signal: wifi.signal };
+  }
+  function slimState(st) {
+    if (!st || typeof st !== 'object') return {};
+    var out = pick(st, STATE_KEYS);
+    out.seg = (st.seg || []).filter(function (s) { return s && typeof s === 'object'; }).map(function (s) { return pick(s, SEG_KEYS); });
+    return out;
+  }
+  function presetLook(p) {
+    var raw = p.seg, segs = Array.isArray(raw) ? raw.filter(function (s) { return s && typeof s === 'object'; }) : raw && typeof raw === 'object' ? [raw] : [];
+    var seg = segs.filter(function (s) { return s.id === p.mainseg; })[0] || segs.filter(function (s) { return 'fx' in s; })[0];
+    if (!seg) return null;
+    var look = pick(seg, ['fx', 'pal', 'sx', 'ix', 'col']);
+    if ('bri' in p) look.bri = p.bri;
+    return Object.keys(look).length ? look : null;
+  }
+  function mainSegment(st) {
+    var segs = st.seg || [], m = st.mainseg || 0;
+    return segs.filter(function (s) { return s.id === m; })[0] || segs[0] || {};
+  }
+  function lookPayload(st) {
+    var out = { on: 'on' in st ? st.on : true, bri: 'bri' in st ? st.bri : 128, seg: pick(mainSegment(st), LOOK_KEYS) };
+    if ('transition' in st) out.transition = st.transition;
+    return out;
+  }
+  function fullPayload(src, target) {
+    var out = omit(src, STATE_SKIP), segs = (src.seg || []).map(function (s) { return Object.assign({}, s); });
+    var ids = segs.map(function (s, i) { return 'id' in s ? s.id : i; });
+    ((target || {}).seg || []).forEach(function (s, i) {
+      var sid = 'id' in s ? s.id : i;
+      if (ids.indexOf(sid) < 0 && sid !== 0) segs.push({ id: sid, stop: 0 });
+    });
+    out.seg = segs;
+    return out;
+  }
+  function verTuple(v) { return (String(v || '').match(/\d+/g) || []).slice(0, 3).map(Number); }
+  function verLess(a, b) { for (var i = 0; i < 3; i++) if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) < (b[i] || 0); return false; }
+  function ipArr(v, what) {
+    var m = String(v || '').trim().match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+    if (!m || m.slice(1).some(function (x) { return +x > 255; })) throw ApiError('Invalid ' + (what || 'IP address') + ': ' + v);
+    return m.slice(1).map(Number);
+  }
+  function ipStr(a) { return Array.isArray(a) && a.length === 4 ? a.join('.') : ''; }
+  function safeFwName(n) {
+    n = String(n || '').split(/[\\/]/).pop().replace(/[^A-Za-z0-9._-]/g, '_');
+    if (!/\.bin(\.gz)?$/i.test(n)) throw ApiError('Firmware file must be a .bin or .bin.gz');
+    return n;
+  }
+
+  // ---------------------------------------------------------------- the hub, in this browser
+  var live = {}, metaCache = {}, presetCache = {}, jobs = {}, undoRec = null, releasesCache = [0, null], lastPoll = 0, polling = null;
+
+  function liveOf(id) { return live[id] || (live[id] = { online: false, state: {}, info: {}, fails: 0 }); }
+  function dev(id) { var d = db.devices[id]; if (!d) throw ApiError('Unknown device ' + id, 404); return d; }
+  function pollOne(id) {
+    var d = db.devices[id];
+    if (!d) return Promise.resolve();
+    var l = liveOf(id);
+    return wled(d.host, '/json/si', null, 2500).then(function (si) {
+      l.state = si.state || {};
+      l.info = slimInfo(si.info || {});
+      l.online = true; l.fails = 0; l.error = null;
+      if (l.info.name && l.info.name !== d.name) { d.name = l.info.name; save('devices'); }
+    }, function (e) {
+      l.fails++;
+      l.error = e.message;
+      if (l.fails >= 2) l.online = false;
+    });
+  }
+  function pollAll() {
+    if (!polling) polling = Promise.all(Object.keys(db.devices).map(pollOne)).then(function () { lastPoll = Date.now(); polling = null; });
+    return polling;
+  }
+  function view(id) {
+    var d = db.devices[id], l = live[id] || {}, info = l.info || {};
+    return { id: id, host: d.host, name: info.name || d.name || d.host, online: !!l.online, error: l.error || null, state: slimState(l.state), info: info };
+  }
+  function views() {
+    return Object.keys(db.devices).map(view).sort(function (a, b) { return (a.name || '').toLowerCase() < (b.name || '').toLowerCase() ? -1 : 1; });
+  }
+  function upsert(host, info) {
+    var id = (info.mac || '').toLowerCase() || host, isNew = !(id in db.devices);
+    db.devices[id] = { id: id, host: host, name: info.name || host };
+    save('devices');
+    Object.assign(liveOf(id), { online: true, fails: 0, info: slimInfo(info), error: null });
+    return [id, isNew];
+  }
+  function fanOut(targets, fn) {
+    var ids = targets.filter(function (t, i) { return targets.indexOf(t) === i; }), out = {};
+    return Promise.all(ids.map(function (id) {
+      var d = db.devices[id];
+      if (!d) { out[id] = { ok: false, error: 'unknown device' }; return; }
+      return Promise.resolve().then(function () { return fn(id, d); }).then(function () { out[id] = { ok: true }; },
+        function (e) { out[id] = { ok: false, error: e.message || String(e) }; });
+    })).then(function () { return out; });
+  }
+  function pushState(id, d, st) {
+    return wled(d.host, '/json/state', Object.assign({}, st, { v: true })).then(function (resp) {
+      if (resp && typeof resp === 'object' && resp.seg) { liveOf(id).state = resp; liveOf(id).online = true; }
+      else if (resp && resp.error) throw new Error('device error ' + resp.error);
+    });
+  }
+  function apply(per) {
+    var before = {};
+    Object.keys(per).forEach(function (i) { if (live[i] && live[i].online && live[i].state) before[i] = clone(live[i].state); });
+    var undoId = Object.keys(before).length ? uid() : null;
+    if (undoId) undoRec = { id: undoId, states: before };
+    return fanOut(Object.keys(per), function (i, d) { return pushState(i, d, per[i]); }).then(function (results) {
+      var states = {};
+      Object.keys(per).forEach(function (i) { states[i] = slimState((live[i] || {}).state); });
+      return { results: results, states: states, undo: undoId };
+    });
+  }
+  function getCfg(id) {
+    return wled(dev(id).host, '/json/cfg', null, 8000).then(function (c) {
+      if (!c || typeof c !== 'object') throw ApiError(view(id).name + ' did not return its settings', 502);
+      return c;
+    });
+  }
+  function pushCfg(d, patch, reboot, pin) {
+    patch = Object.assign({}, patch);
+    return wled(d.host, '/json/cfg', null, 8000).then(function (cur) {
+      // Newer WLED clears linked ESP-NOW remotes on every cfg POST unless they are re-sent.
+      var nw = cur && cur.nw;
+      if (nw && 'linked_remote' in nw && !('linked_remote' in (patch.nw || {}))) patch.nw = Object.assign({}, patch.nw || {}, { linked_remote: nw.linked_remote });
+      if (pin) patch.pin = pin;
+      return wled(d.host, '/json/cfg', patch, 10000).catch(function (e) {
+        if (e.status === 401) throw new Error(pin ? 'settings PIN rejected' : 'device needs its settings PIN');
+        throw e;
+      });
+    }).then(function (resp) {
+      if (resp && resp.error) throw new Error('device error ' + resp.error);
+      if (reboot) return rebootDev(d);
+    });
+  }
+  function rebootDev(d) { return wled(d.host, '/json/state', { rb: true }, 3000).catch(function () {}); }
+  function pinFor(body, id) { var p = body.pins && typeof body.pins === 'object' ? body.pins : {}; return p[id] || body.pin || null; }
+
+  function netSummary(id) {
+    return getCfg(id).then(function (cfg) {
+      var ins = (cfg.nw || {}).ins || [{}], f = ins[0] || {}, ip = ipStr(f.ip), ap = cfg.ap || {};
+      return { ssid: f.ssid || '', networks: ins.map(function (x) { return x.ssid || ''; }), 'static': ip !== '' && ip !== '0.0.0.0', ip: ip,
+        gw: ipStr(f.gw), sn: ipStr(f.sn), ap: ap.ssid || '', apBehav: ap.behav, mdns: (cfg.id || {}).mdns || '', otaLock: !!(cfg.ota || {}).lock };
+    });
+  }
+  function networkUpdate(targets, wifi, ap, plan, reboot, pinOf) {
+    var statics = targets.filter(function (i) { return (plan[i] || {}).mode === 'static'; }).map(function (i) { return plan[i].ip; });
+    if (statics.some(function (x, i) { return statics.indexOf(x) !== i; })) throw ApiError('Two devices were given the same static IP');
+    var newHosts = {};
+    return backup(targets, 'before-network').then(function (b) {
+      return fanOut(targets, function (id, d) {
+        return getCfg(id).then(function (cfg) {
+          var ins = ((cfg.nw || {}).ins || []).map(function (x) { return omit(x, ['pskl']); });
+          if (!ins.length) ins = [{}];
+          var changed = false;
+          if (wifi) {
+            var entry = {};
+            if (wifi.ssid) entry.ssid = wifi.ssid;
+            if (wifi.psk) entry.psk = wifi.psk;
+            if (wifi.mode === 'add') {
+              var ver = (liveOf(id).info || {}).ver;
+              if (verLess(verTuple(ver), [0, 15])) throw new Error('extra Wi-Fi networks need WLED 0.15+ (device has ' + ver + ')');
+              var same = ins.filter(function (x) { return x.ssid === entry.ssid; });
+              if (same.length) Object.assign(same[0], entry);
+              else if (ins.length >= 3) throw new Error('device already has 3 Wi-Fi networks');
+              else ins.push(Object.assign(entry, { ip: [0, 0, 0, 0], gw: [0, 0, 0, 0], sn: [255, 255, 255, 0] }));
+            } else Object.assign(ins[0], entry);
+            changed = true;
+          }
+          var p = plan[id] || {};
+          if (p.mode === 'dhcp') { Object.assign(ins[0], { ip: [0, 0, 0, 0], gw: [0, 0, 0, 0], sn: [255, 255, 255, 0] }); changed = true; }
+          else if (p.mode === 'static') {
+            Object.assign(ins[0], { ip: ipArr(p.ip), gw: ipArr(p.gw, 'gateway'), sn: ipArr(p.sn || '255.255.255.0', 'subnet mask') });
+            changed = true;
+          }
+          var patch = {};
+          if (changed) patch.nw = { ins: ins };
+          if (ap) patch.ap = ap;
+          if (!Object.keys(patch).length) throw new Error('nothing to change');
+          return pushCfg(d, patch, reboot, pinOf(id)).then(function () {
+            if (p.mode === 'static' && reboot) {
+              var port = d.host.indexOf(':') >= 0 ? d.host.split(':')[1] : null;
+              newHosts[id] = p.ip.trim() + (port ? ':' + port : '');
+            }
+          });
+        });
+      }).then(function (results) {
+        Object.keys(newHosts).forEach(function (id) { if (db.devices[id]) db.devices[id].host = newHosts[id]; });
+        if (Object.keys(newHosts).length) save('devices');
+        return { results: results, backup: b.backup };
+      });
+    });
+  }
+
+  // ---- backups: cfg.json + presets.json of each light, kept in this browser (IndexedDB)
+  function stamp() {
+    var d = new Date(), z = function (n) { return (n < 10 ? '0' : '') + n; };
+    return '' + d.getFullYear() + z(d.getMonth() + 1) + z(d.getDate()) + '-' + z(d.getHours()) + z(d.getMinutes()) + z(d.getSeconds());
+  }
+  function backup(targets, label) {
+    var name = stamp() + (label ? '-' + label : ''), devices = {};
+    return fanOut(targets, function (id, d) {
+      return wledFetch(d.host, '/cfg.json', { method: 'GET' }, 8000).then(function (r) {
+        JSON.parse(r.text);
+        return r.text;
+      }).catch(function () { return getCfg(id).then(function (c) { return JSON.stringify(c); }); }).then(function (cfg) {
+        return wledFetch(d.host, '/presets.json', { method: 'GET' }, 8000).then(function (r) { JSON.parse(r.text); return r.text; }, function () { return null; })
+          .catch(function () { return null; }).then(function (presets) {
+            devices[id] = { name: view(id).name, host: d.host, ver: (liveOf(id).info || {}).ver, cfg: cfg, presets: presets };
+          });
+      });
+    }).then(function (results) {
+      if (!Object.keys(devices).length) return { backup: null, results: results };
+      return idbPut('backups', { name: name, created: Date.now() / 1000, label: label, devices: devices }).then(function () {
+        return { backup: name, results: results };
+      });
+    });
+  }
+  function listBackups() {
+    return idbAll('backups').then(function (all) {
+      return (all || []).map(function (b) {
+        return { name: b.name, created: b.created, label: b.label,
+          devices: Object.keys(b.devices).map(function (k) { return { id: k, name: b.devices[k].name }; }) };
+      }).sort(function (a, b) { return (b.created || 0) - (a.created || 0); });
+    });
+  }
+  function restore(name, ids, withPresets, pinOf) {
+    return idbGet('backups', name).then(function (b) {
+      if (!b) throw ApiError('Backup not found', 404);
+      return fanOut(ids, function (id, d) {
+        var saved = b.devices[id];
+        if (!saved) throw new Error('not in this backup');
+        var files = (withPresets && saved.presets ? [['presets.json', saved.presets]] : []).concat([['cfg.json', saved.cfg]]);   // cfg.json last: it reboots
+        var chain = pinOf(id) ? pushCfg(d, {}, false, pinOf(id)) : Promise.resolve();
+        files.forEach(function (f) {
+          chain = chain.then(function () {
+            return wledUpload(d.host, '/upload', 'data', f[0], new Blob([f[1]], { type: 'application/json' }), 30000).then(function (r) {
+              if (r.status !== 200) throw new Error(f[0] + ': HTTP ' + r.status + ' ' + stripHtml(r.text).slice(0, 80));
+            });
+          });
+        });
+        return chain.then(function () { delete presetCache[id]; });
+      }).then(function (results) { return { results: results }; });
+    });
+  }
+
+  // ---- effects, palettes, presets
+  function getMeta(id) {
+    var d = dev(id), key = id + '|' + (liveOf(id).info || {}).ver;
+    if (metaCache[key]) return Promise.resolve(metaCache[key]);
+    return Promise.all([wled(d.host, '/json/eff'), wled(d.host, '/json/pal'), wled(d.host, '/json/fxdata').catch(function () { return []; })]).then(function (r) {
+      metaCache[key] = { eff: Array.isArray(r[0]) ? r[0] : [], pal: Array.isArray(r[1]) ? r[1] : [], fxdata: Array.isArray(r[2]) ? r[2] : [] };
+      return metaCache[key];
+    });
+  }
+  function palettes(id) {
+    return getMeta(id).then(function (meta) {
+      if (meta.palx) return meta.palx;
+      var host = dev(id).host, out = {};
+      function page(n, last) {
+        if (n > last || n >= 60) return Promise.resolve();
+        return wled(host, '/json/palx?page=' + n, null, 6000).then(function (data) {
+          if (!data || typeof data !== 'object') return;
+          Object.assign(out, data.p || {});
+          return page(n + 1, +(data.m || 0));
+        }, function () {});
+      }
+      return page(0, 0).then(function () { meta.palx = out; return out; });
+    });
+  }
+  function presetsOf(id) {
+    var c = presetCache[id];
+    if (c && Date.now() - c[0] < 30000) return Promise.resolve(c[1]);
+    return wled(dev(id).host, '/presets.json', null, 6000).then(function (data) {
+      var out = [];
+      if (data && typeof data === 'object') Object.keys(data).forEach(function (k) {
+        var v = data[k];
+        if (k === '0' || !v || typeof v !== 'object' || !/^\d+$/.test(k)) return;
+        out.push({ id: +k, name: v.n || 'Preset ' + k, pl: 'playlist' in v, look: presetLook(v) });
+      });
+      presetCache[id] = [Date.now(), out];
+      return out;
+    });
+  }
+
+  // ---- scenes
+  function sceneColors(s) {
+    var out = [];
+    Object.keys(s.states).forEach(function (i) {
+      var st = s.states[i];
+      if (st.on === false) return;
+      var segs = (st.seg || []).filter(function (g) { return g && typeof g === 'object'; });
+      var seg = segs.filter(function (g) { return g.id === (st.mainseg || 0); })[0] || segs[0] || {}, col = (seg.col || [])[0];
+      if (Array.isArray(col) && col.length >= 3) out.push(col[0] || col[1] || col[2] ? col.slice(0, 3) : [255, 241, 214]);
+    });
+    return out.slice(0, 6);
+  }
+  function sceneSummary(s) { return { id: s.id, name: s.name, created: s.created, devices: Object.keys(s.states), colors: sceneColors(s) }; }
+
+  // ---- firmware
+  function releases(force) {
+    if (releasesCache[1] && !force && Date.now() - releasesCache[0] < 900000) return Promise.resolve(releasesCache[1]);
+    return fetch('https://api.github.com/repos/wled/WLED/releases?per_page=8', { headers: { Accept: 'application/vnd.github+json' } })
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(function (raw) {
+        var data = raw.filter(function (r) { return !r.draft; }).map(function (r) {
+          return { tag: r.tag_name, name: r.name, prerelease: r.prerelease, date: r.published_at,
+            assets: (r.assets || []).filter(function (a) { return /\.bin(\.gz)?$/i.test(a.name); })
+              .map(function (a) { return { name: a.name, url: a.browser_download_url, size: a.size }; }) };
+        });
+        releasesCache = [Date.now(), data];
+        return data;
+      });
+  }
+  function setOtaLock(d, locked, pass, pin) {
+    return pushCfg(d, { ota: { lock: locked, psk: pass } }, false, pin).then(function () {
+      return wled(d.host, '/json/cfg', null, 8000);
+    }).then(function (c) {
+      if (!!((c || {}).ota || {}).lock !== locked) throw new Error(locked ? 'could not re-lock OTA' : 'OTA password rejected by the device');
+    });
+  }
+  function flashWorker(job, secrets) {
+    // One light at a time: keeps Wi-Fi quiet and limits the damage of a bad image.
+    var chain = Promise.resolve();
+    job.items.forEach(function (item, n) {
+      var pass = secrets[n][0], pin = secrets[n][1];
+      chain = chain.then(function () {
+        var d = db.devices[item.id], relock = false, old = ((liveOf(item.id).info || {}).ver) || '?';
+        return Promise.resolve().then(function () {
+          if (!d) throw new Error('device was removed');
+          return idbGet('firmware', item.file);
+        }).then(function (fw) {
+          if (!fw) throw new Error('firmware file is gone');
+          return wled(d.host, '/json/cfg', null, 8000).then(function (cfg) {
+            if (cfg && (cfg.ota || {}).lock) {
+              if (!pass) throw new Error('OTA is locked on this device: enter its OTA password');
+              item.status = 'unlocking';
+              return setOtaLock(d, false, pass, pin).then(function () { relock = true; });
+            }
+            if (pin) return pushCfg(d, {}, false, pin);   // sends the PIN so the device accepts the upload
+          }).then(function () {
+            item.status = 'uploading';
+            return wledUpload(d.host, '/update', 'update', item.file, fw.blob);
+          });
+        }).then(function (r) {
+          var text = stripHtml(r.text);
+          if (r.status !== 200 || /fail|unlock|error|denied/i.test(text)) {
+            if (/unlock ota/i.test(text)) throw new Error('OTA is locked on this device: enter its OTA password');
+            if (/pin/i.test(text)) throw new Error('device needs its settings PIN');
+            throw new Error('device replied ' + r.status + ': ' + (text.slice(0, 160) || 'no details'));
+          }
+          item.status = 'rebooting';
+          var deadline = Date.now() + 90000;
+          function wait() {
+            return probe(d.host, 2000).then(function (info) {
+              if (info) return info.ver;
+              if (Date.now() > deadline) throw new Error('device did not come back within 90 s');
+              return sleep(3000).then(wait);
+            });
+          }
+          return sleep(6000).then(wait);
+        }).then(function (ver) {
+          item.status = 'done';
+          item.msg = old + ' -> ' + ver;
+          return pollOne(item.id);
+        }).catch(function (e) {
+          item.status = 'error';
+          item.msg = e.message || String(e);
+        }).then(function () {
+          if (!relock) return;
+          // Always restore the lock, also when flashing failed (the device may still be rebooting).
+          var tries = 0;
+          function again() {
+            return setOtaLock(d, true, pass, pin).then(function () { item.msg += ' · OTA re-locked'; }, function () {
+              if (++tries >= 5) { item.status = 'error'; item.msg += ' · WARNING: could not re-lock OTA, lock it in WLED security settings'; return; }
+              return sleep(4000).then(again);
+            });
+          }
+          return again();
+        });
+      });
+    });
+    chain.then(function () { job.done = true; });
+  }
+
+  // ---- discovery: probe every address of the subnets (the browser can't do mDNS)
+  function subnetGuesses() {
+    var nets = [];
+    Object.keys(db.devices).forEach(function (k) {
+      var m = db.devices[k].host.match(/^(\d+\.\d+\.\d+)\.\d+/);
+      if (m && nets.indexOf(m[1] + '.0/24') < 0) nets.push(m[1] + '.0/24');
+    });
+    return nets.length ? nets : ['192.168.1.0/24', '192.168.0.0/24'];
+  }
+  function hostsOf(net) {
+    var m = String(net).trim().match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)(?:\/(\d+))?$/);
+    if (!m) throw ApiError('Invalid subnet: ' + net);
+    var bits = m[5] === undefined ? 24 : +m[5];
+    if (bits < 22) throw ApiError('Subnet ' + net + ' is too large (max /22)');
+    var base = ((+m[1] << 24) >>> 0) + (+m[2] << 16) + (+m[3] << 8) + (+m[4]), size = Math.pow(2, 32 - bits), start = base - (base % size), out = [];
+    for (var a = start + 1; a < start + size - 1; a++) out.push([a >>> 24 & 255, a >>> 16 & 255, a >>> 8 & 255, a & 255].join('.'));
+    return out;
+  }
+  var scanning = false;
+  function discover(subnets) {
+    if (scanning) throw ApiError('A scan is already running', 409);
+    scanning = true;
+    var nets = subnets && subnets.length ? subnets : subnetGuesses(), hosts = [];
+    try { nets.forEach(function (n) { hostsOf(n).forEach(function (h) { if (hosts.indexOf(h) < 0) hosts.push(h); }); }); }
+    catch (e) { scanning = false; throw e; }
+    var known = Object.keys(db.devices).map(function (k) { return db.devices[k].host; }), found = [], next = 0;
+    function worker() {
+      if (next >= hosts.length) return Promise.resolve();
+      var h = hosts[next++];
+      return probe(h, 1500).then(function (info) {
+        if (info) { var r = upsert(h, info); found.push({ id: r[0], host: h, name: info.name, 'new': r[1] && known.indexOf(h) < 0 }); }
+      }).then(worker);
+    }
+    var pool = [];
+    for (var i = 0; i < 48; i++) pool.push(worker());
+    return Promise.all(pool).then(function () {
+      return Promise.all(found.map(function (f) { return pollOne(f.id); }));
+    }).then(function () {
+      scanning = false;
+      return { subnets: nets, found: found, 'new': found.filter(function (f) { return f['new']; }).length };
+    }, function (e) { scanning = false; throw e; });
+  }
+
+  // ---- problem reports & ideas: sent straight to GitHub with a key kept in this browser, or opened in GitHub
+  var DOCS = {};
+  function doc(name) {
+    if (DOCS[name] !== undefined) return Promise.resolve(DOCS[name]);
+    return fetch(name, { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }, function () { return ''; })
+      .then(function (t) { DOCS[name] = t; return t; });
+  }
+  function appVersion() {
+    return doc('CHANGELOG.md').then(function (t) {
+      var m = t.match(/^## \[(\d[^\]]*)\](?:\s*-\s*(\S+))?/m);
+      return m ? [m[1], m[2] || null] : ['dev', null];
+    });
+  }
+  function githubApi(token, method, path, body) {
+    return fetch('https://api.github.com' + path, { method: method, body: body ? JSON.stringify(body) : undefined,
+      headers: { Accept: 'application/vnd.github+json', Authorization: 'Bearer ' + token, 'X-GitHub-Api-Version': '2022-11-28', 'Content-Type': 'application/json' } })
+      .then(function (r) {
+        return r.json().catch(function () { return {}; }).then(function (data) {
+          if (r.ok) return data;
+          var msg = { 401: 'GitHub rejected the key (expired or revoked?). Connect a new one.',
+            403: "The GitHub key isn't allowed to create issues there. Give it Issues: Read and write.",
+            404: "GitHub can't find that repository with this key. Check the name and the key's repository access." }[r.status];
+          throw ApiError(msg || 'GitHub said: ' + (data.message || 'HTTP ' + r.status), r.status);
+        });
+      }, function () { throw ApiError("Couldn't reach GitHub. It will be sent when you're back online.", 503); });
+  }
+  function reportBody(r) {
+    var c = r.context || {}, rows = [['Type', r.kind === 'bug' ? 'Problem' : 'Idea'], ['From', r.by], ['App', c.app], ['Page', c.page], ['Screen', c.screen],
+      ['Browser', c.browser], ['Hub', c.hub], ['Lights', c.lights], ['Reported', new Date(r.created * 1000).toISOString().slice(0, 16).replace('T', ' ')]];
+    return (r.details || '_No details given._') + '\n\n---\n| | |\n|---|---|\n' +
+      rows.filter(function (x) { return x[1]; }).map(function (x) { return '| ' + x[0] + ' | ' + String(x[1]).replace(/\|/g, '/') + ' |'; }).join('\n') +
+      '\n\n<sub>Sent from R²z Aurora WLED</sub>';
+  }
+  function reportGithub() {
+    var k = db.reportKey, repo = k.repo || REPORT_REPO;
+    return k.token ? { repo: repo, connected: true, via: 'key', keyEnd: k.token.slice(-4) } : { repo: repo, connected: false, via: null };
+  }
+  function reportList() {
+    var repo = reportGithub().repo;
+    return db.reports.map(function (r) {
+      var o = Object.assign({}, r);
+      if (o.status !== 'sent') o.openUrl = 'https://github.com/' + repo + '/issues/new?labels=' + encodeURIComponent(REPORT_LABEL[r.kind]) +
+        '&title=' + encodeURIComponent(r.title) + '&body=' + encodeURIComponent(reportBody(r).slice(0, 6000));
+      return o;
+    }).reverse();
+  }
+  var sending = null;
+  function sendReports() {
+    var token = db.reportKey.token;
+    if (!token) return Promise.resolve();
+    if (sending) return sending;
+    var repo = reportGithub().repo, waiting = db.reports.filter(function (r) { return r.status !== 'sent'; }), stop = false;
+    sending = waiting.reduce(function (chain, r) {
+      return chain.then(function () {
+        if (stop) return;
+        var payload = { title: r.title, body: reportBody(r), labels: [REPORT_LABEL[r.kind]] };
+        return githubApi(token, 'POST', '/repos/' + repo + '/issues', payload).catch(function (e) {
+          if (e.code !== 422) throw e;
+          delete payload.labels;
+          return githubApi(token, 'POST', '/repos/' + repo + '/issues', payload);
+        }).then(function (issue) {
+          Object.assign(r, { status: 'sent', issue: issue.number, url: issue.html_url, error: null, sent: Date.now() / 1000 });
+          save('reports');
+        }, function (e) {
+          r.error = e.message;
+          save('reports');
+          if ([401, 403, 404, 503].indexOf(e.code) >= 0) stop = true;
+        });
+      });
+    }, Promise.resolve()).then(function () { sending = null; });
+    return sending;
+  }
+  setInterval(function () { sendReports(); }, 300000);
+  function lightsSummary() {
+    var counts = {};
+    Object.keys(db.devices).forEach(function (i) {
+      var info = liveOf(i).info || {}, k = (info.release || info.arch || 'unknown chip') + ' ' + (info.ver || '?');
+      counts[k] = (counts[k] || 0) + 1;
+    });
+    return Object.keys(counts).sort().map(function (k) { return counts[k] > 1 ? k + ' x' + counts[k] : k; }).join(', ') || 'none';
+  }
+
+  // ---------------------------------------------------------------- routes (same paths and replies as server.py)
+  function idList(v, name) {
+    if (!Array.isArray(v) || v.some(function (x) { return typeof x !== 'string'; })) throw ApiError((name || 'targets') + ' must be a list of device ids');
+    return v;
+  }
+  var R = {};
+  R['GET /api/devices'] = function () {
+    var first = !lastPoll, p = Date.now() - lastPoll > 2500 ? pollAll() : Promise.resolve();
+    return (first ? p : Promise.resolve()).then(function () { return { devices: views(), groups: db.groups }; });
+  };
+  R['POST /api/devices/add'] = function (q, b) {
+    var host = cleanHost(b.host);
+    return probe(host, 4000).then(function (info) {
+      if (!info) throw ApiError('No WLED device answered at ' + host + " (or the browser blocked it: allow Local network access)");
+      var r = upsert(host, info);
+      return pollOne(r[0]).then(function () { return { id: r[0], 'new': r[1] }; });
+    });
+  };
+  R['POST /api/devices/remove'] = function (q, b) {
+    delete db.devices[b.id];
+    delete live[b.id];
+    save('devices');
+    db.groups.forEach(function (g) { g.members = (g.members || []).filter(function (m) { return m !== b.id; }); });
+    save('groups');
+    return { ok: true };
+  };
+  R['POST /api/devices/rename'] = function (q, b) {
+    var name = String(b.name || '').trim().slice(0, 32);
+    if (!name) throw ApiError('Name required');
+    var d = dev(b.id);
+    return pushCfg(d, { id: { name: name } }, false, pinFor(b, d.id)).then(function () { return pollOne(d.id); }).then(function () { return { ok: true }; });
+  };
+  R['GET /api/about'] = function () {
+    return Promise.all([doc('CHANGELOG.md'), doc('LICENSE'), appVersion()]).then(function (r) {
+      return { version: r[2][0], released: r[2][1], changelog: r[0], license: r[1], python: '', os: '', started: STARTED,
+        devices: Object.keys(db.devices).length, packaged: false, standalone: true };
+    });
+  };
+  R['GET /api/reports'] = function () { return { reports: reportList(), github: reportGithub() }; };
+  R['POST /api/reports'] = function (q, b) {
+    if (!REPORT_LABEL[b.kind]) throw ApiError('Choose Problem or Idea');
+    var title = String(b.title || '').trim();
+    if (!title) throw ApiError('Give it a short title');
+    var c = b.context || {};
+    return appVersion().then(function (v) {
+      var r = { id: uid(), created: Date.now() / 1000, kind: b.kind, title: title.slice(0, 120), details: String(b.details || '').trim().slice(0, 8000),
+        by: String(b.by || '').trim().slice(0, 60), status: 'waiting', error: null,
+        context: { app: v[0] + ' (GitHub Pages, no hub)', page: String(c.page || '').slice(0, 40), screen: String(c.screen || '').slice(0, 60),
+          browser: String(c.browser || '').slice(0, 200), hub: 'none: runs in the browser', lights: lightsSummary() } };
+      db.reports.push(r);
+      db.reports = db.reports.slice(-300);
+      save('reports');
+      return sendReports().then(function () {
+        return { report: reportList().filter(function (x) { return x.id === r.id; })[0] || r, github: reportGithub() };
+      });
+    });
+  };
+  R['POST /api/reports/send'] = function () { return sendReports().then(function () { return { reports: reportList(), github: reportGithub() }; }); };
+  R['POST /api/reports/delete'] = function (q, b) {
+    db.reports = db.reports.filter(function (r) { return r.id !== b.id; });
+    save('reports');
+    return { reports: reportList() };
+  };
+  R['POST /api/reports/github'] = function (q, b) {
+    if (b.disconnect) { db.reportKey = {}; save('reportKey'); return { github: reportGithub() }; }
+    var repo = String(b.repo || REPORT_REPO).trim().replace(/^\/+|\/+$/g, '');
+    if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw ApiError('Repository should look like owner/name');
+    var token = String(b.token || '').trim() || db.reportKey.token;
+    if (!token) throw ApiError('Paste the GitHub key first');
+    return githubApi(token, 'GET', '/repos/' + repo).then(function (info) {
+      if (info.has_issues === false) throw ApiError('Issues are switched off for ' + repo);
+      db.reportKey = { token: token, repo: repo };
+      save('reportKey');
+      sendReports();
+      return { github: reportGithub() };
+    });
+  };
+  R['GET /api/hub'] = function () {
+    var url = location.origin + location.pathname.replace(/index\.html$/, '');
+    return { addresses: [{ url: url, ip: '', iface: '', network: '', warnings: [] }] };
+  };
+  R['GET /api/subnets'] = function () { return { subnets: subnetGuesses() }; };
+  R['POST /api/discover'] = function (q, b) {
+    return discover((b.subnets || []).map(function (s) { return String(s).trim(); }).filter(Boolean));
+  };
+  R['POST /api/state'] = function (q, b) {
+    var per;
+    if ('perDevice' in b) {
+      if (!b.perDevice || typeof b.perDevice !== 'object') throw ApiError('perDevice must be an object');
+      per = b.perDevice;
+    } else {
+      if (!b.state || typeof b.state !== 'object') throw ApiError('state must be an object');
+      per = {};
+      idList(b.targets).forEach(function (t) { per[t] = b.state; });
+    }
+    return apply(per);
+  };
+  R['POST /api/undo'] = function (q, b) {
+    if (!undoRec || undoRec.id !== b.id) throw ApiError('That change can no longer be undone (something else changed since)', 409);
+    var per = {};
+    Object.keys(undoRec.states).forEach(function (i) { if (db.devices[i]) per[i] = fullPayload(undoRec.states[i], (live[i] || {}).state); });
+    return apply(per);
+  };
+  R['GET /api/prefs'] = function () { return { prefs: db.prefs }; };
+  R['POST /api/prefs'] = function (q, b) {
+    var p = b.prefs || {};
+    Object.keys(p).forEach(function (k) { if (PREF_KEYS[k] && Array.isArray(p[k])) db.prefs[k] = p[k].slice(0, PREF_KEYS[k]); });
+    save('prefs');
+    return { prefs: db.prefs };
+  };
+  R['GET /api/cfg/get'] = function (q) { return getCfg(q.id).then(function (c) { return { cfg: c, ver: (liveOf(q.id).info || {}).ver }; }); };
+  R['POST /api/cfg'] = function (q, b) {
+    var per;
+    if ('perDevice' in b) per = b.perDevice;
+    else {
+      if (!b.cfg || typeof b.cfg !== 'object') throw ApiError('cfg must be an object');
+      per = {};
+      idList(b.targets).forEach(function (t) { per[t] = b.cfg; });
+    }
+    var reboot = !!b.reboot;
+    return (b.backup ? backup(Object.keys(per), 'before-settings') : Promise.resolve({ backup: null })).then(function (bk) {
+      return fanOut(Object.keys(per), function (i, d) { return pushCfg(d, per[i], reboot, pinFor(b, i)); }).then(function (results) {
+        return { results: results, backup: bk.backup };
+      });
+    });
+  };
+  R['GET /api/netinfo'] = function (q) {
+    var ids = String(q.ids || '').split(',').filter(function (i) { return db.devices[i]; }), out = {};
+    return fanOut(ids, function (id) { return netSummary(id).then(function (s) { out[id] = s; }); }).then(function (results) {
+      return { devices: out, results: results };
+    });
+  };
+  R['POST /api/network'] = function (q, b) {
+    var targets = idList(b.targets), wifi = b.wifi || null;
+    if (wifi) {
+      var ssid = String(wifi.ssid || '').trim(), psk = wifi.psk || '';
+      if (ssid.length > 32) throw ApiError('Wi-Fi name can be at most 32 characters');
+      if (psk && (psk.length < 8 || psk.length > 63)) throw ApiError('Wi-Fi password must be 8-63 characters');
+      if (wifi.mode === 'add' && !ssid) throw ApiError('Enter the Wi-Fi name to add');
+      wifi = !ssid && !psk ? null : { ssid: ssid, psk: psk, mode: wifi.mode || 'replace' };
+    }
+    var ap = {}, raw = b.ap || {};
+    Object.keys(raw).forEach(function (k) {
+      var v = raw[k];
+      if (k === 'ssid' && v) ap.ssid = String(v).slice(0, 32);
+      else if (k === 'psk' && v) {
+        if (v.length < 8 || v.length > 63) throw ApiError('Hotspot password must be 8-63 characters');
+        ap.psk = v;
+      } else if (k === 'behav' && v !== null && v !== '') ap.behav = +v;
+    });
+    var plan = b.ip || {};
+    Object.keys(plan).forEach(function (id) {
+      var p = plan[id];
+      if (p.mode === 'static' && targets.indexOf(id) >= 0) { ipArr(p.ip); ipArr(p.gw, 'gateway'); ipArr(p.sn || '255.255.255.0', 'subnet mask'); }
+    });
+    var anyIp = targets.some(function (i) { return plan[i] && (plan[i].mode === 'dhcp' || plan[i].mode === 'static'); });
+    if (!wifi && !Object.keys(ap).length && !anyIp) throw ApiError('Nothing to change: fill in Wi-Fi, hotspot or IP settings first');
+    return networkUpdate(targets, wifi, Object.keys(ap).length ? ap : null, plan, !!b.reboot, function (i) { return pinFor(b, i); });
+  };
+  R['GET /api/backups'] = function () { return listBackups().then(function (l) { return { backups: l }; }); };
+  R['POST /api/backups/create'] = function (q, b) { return backup(idList(b.targets), String(b.label || 'manual').replace(/[^\w-]/g, '').slice(0, 20)); };
+  R['POST /api/backups/restore'] = function (q, b) {
+    return restore(b.name, idList(b.ids, 'ids'), !!b.presets, function (i) { return pinFor(b, i); });
+  };
+  R['POST /api/backups/delete'] = function (q, b) { return idbDel('backups', b.name).then(function () { return { ok: true }; }); };
+  R['POST /api/reboot'] = function (q, b) {
+    return fanOut(idList(b.targets), function (i, d) { return wled(d.host, '/json/state', { rb: true }); }).then(function (r) { return { results: r }; });
+  };
+  R['POST /api/copy'] = function (q, b) {
+    var targets = idList(b.targets).filter(function (t) { return t !== b.source; });
+    return wled(dev(b.source).host, '/json/state').then(function (src) {
+      var per = {};
+      targets.forEach(function (t) { per[t] = b.mode === 'full' ? fullPayload(src, (live[t] || {}).state) : lookPayload(src); });
+      return apply(per);
+    });
+  };
+  R['POST /api/copy-presets'] = function (q, b) {
+    return wledFetch(dev(b.source).host, '/presets.json', { method: 'GET' }, 8000).then(function (r) {
+      try { JSON.parse(r.text); } catch (e) { throw ApiError('Source device returned an invalid presets.json'); }
+      var targets = idList(b.targets).filter(function (t) { return t !== b.source; });
+      return fanOut(targets, function (id, d) {
+        return wledUpload(d.host, '/upload', 'data', 'presets.json', new Blob([r.text], { type: 'application/json' }), 30000).then(function (u) {
+          if (u.status !== 200) throw new Error('HTTP ' + u.status + ' ' + stripHtml(u.text).slice(0, 80));
+          delete presetCache[id];
+          if (b.reboot) return wled(d.host, '/json/state', { rb: true });
+        });
+      }).then(function (results) { return { results: results, bytes: r.text.length }; });
+    });
+  };
+  R['GET /api/meta'] = function (q) { return getMeta(q.id); };
+  R['GET /api/palx'] = function (q) { return palettes(q.id).then(function (p) { return { palx: p }; }); };
+  R['GET /api/presets'] = function (q) {
+    var ids = String(q.ids || '').split(',').filter(function (i) { return db.devices[i]; }), byName = {};
+    return fanOut(ids, function (id) {
+      return presetsOf(id).then(function (list) {
+        list.forEach(function (p) {
+          var e = byName[p.name] || (byName[p.name] = { name: p.name, pl: p.pl, ids: {}, look: null });
+          e.ids[id] = p.id;
+          e.look = e.look || p.look;
+        });
+      });
+    }).then(function (results) {
+      var presets = Object.keys(byName).map(function (k) { return byName[k]; }).sort(function (a, b) { return a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1; });
+      return { presets: presets, results: results };
+    });
+  };
+  R['POST /api/groups'] = function (q, b) {
+    if (!Array.isArray(b.groups)) throw ApiError('groups must be a list');
+    db.groups = b.groups.filter(function (g) { return String(g.name || '').trim(); }).map(function (g) {
+      return { id: g.id || uid(), name: String(g.name).trim().slice(0, 40), members: (g.members || []).filter(function (m) { return db.devices[m]; }) };
+    });
+    save('groups');
+    return { groups: db.groups };
+  };
+  R['GET /api/scenes'] = function () { return { scenes: db.scenes.map(sceneSummary) }; };
+  R['POST /api/scenes/save'] = function (q, b) {
+    var name = String(b.name || '').trim().slice(0, 40) || 'Scene ' + new Date().toLocaleString(), snap = {};
+    return fanOut(idList(b.targets), function (id, d) {
+      return wled(d.host, '/json/state').then(function (st) { snap[id] = omit(st, STATE_SKIP); });
+    }).then(function (results) {
+      if (!Object.keys(snap).length) throw ApiError('None of the selected devices answered');
+      var s = { id: uid(), name: name, created: Date.now() / 1000, states: snap };
+      db.scenes.push(s);
+      save('scenes');
+      return { scene: sceneSummary(s), results: results };
+    });
+  };
+  R['POST /api/scenes/apply'] = function (q, b) {
+    var s = db.scenes.filter(function (x) { return x.id === b.id; })[0];
+    if (!s) throw ApiError('Scene not found', 404);
+    var per = {};
+    Object.keys(s.states).forEach(function (i) { if (db.devices[i]) per[i] = fullPayload(s.states[i], (live[i] || {}).state); });
+    return apply(per);
+  };
+  R['POST /api/scenes/delete'] = function (q, b) {
+    db.scenes = db.scenes.filter(function (s) { return s.id !== b.id; });
+    save('scenes');
+    return { ok: true };
+  };
+  R['GET /api/firmware'] = function () {
+    return idbAll('firmware').then(function (all) {
+      return { files: (all || []).map(function (f) { return { name: f.name, size: f.size, mtime: f.mtime }; }).sort(function (a, b) { return b.mtime - a.mtime; }) };
+    });
+  };
+  R['POST /api/firmware/upload'] = function (q, b, raw) {
+    var name = safeFwName(q.name);
+    if (!raw || raw.size < 64 * 1024) throw ApiError('File is too small to be WLED firmware');
+    if (raw.size > MAX_FIRMWARE) throw ApiError('File too large');
+    return idbPut('firmware', { name: name, size: raw.size, mtime: Date.now() / 1000, blob: raw }).then(function () { return { name: name, size: raw.size }; });
+  };
+  R['POST /api/firmware/delete'] = function (q, b) { return idbDel('firmware', safeFwName(b.name)).then(function () { return { ok: true }; }); };
+  R['GET /api/firmware/releases'] = function (q) {
+    return releases(q.force === '1').then(function (r) { return { releases: r }; }, function (e) {
+      throw ApiError('Could not reach GitHub: ' + e.message, 502);
+    });
+  };
+  R['POST /api/firmware/fetch'] = function (q, b) {
+    var url = String(b.url || '');
+    if (!/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/releases\/download\//.test(url)) throw ApiError('Only GitHub release download URLs are allowed');
+    var name = safeFwName(decodeURIComponent(url.split('?')[0].split('/').pop()));
+    return fetch(url).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.blob(); }).then(function (blob) {
+      if (blob.size > MAX_FIRMWARE) throw ApiError('File too large');
+      return idbPut('firmware', { name: name, size: blob.size, mtime: Date.now() / 1000, blob: blob }).then(function () { return { name: name, size: blob.size }; });
+    }, function (e) {
+      if (e.api) throw e;
+      throw ApiError("The browser couldn't download it from GitHub directly. Download " + name + ' yourself, then use Upload .bin.', 502);
+    });
+  };
+  R['POST /api/firmware/flash'] = function (q, b) {
+    if (!Array.isArray(b.plan)) throw ApiError('plan must be a list');
+    var items = [], secrets = [];
+    return Promise.all(b.plan.map(function (p) {
+      dev(p.id);
+      var name = safeFwName(p.file);
+      return idbGet('firmware', name).then(function (f) {
+        if (!f) throw ApiError('Firmware file ' + name + ' not found');
+        items.push({ id: p.id, file: name, status: 'queued', msg: '' });
+        secrets.push([p.otaPass || b.otaPass || null, p.pin || b.pin || null]);
+      });
+    })).then(function () {
+      if (!items.length) throw ApiError('Nothing to flash');
+      var job = { id: uid(), items: items, done: false, started: Date.now() / 1000 };
+      jobs[job.id] = job;
+      flashWorker(job, secrets);   // passwords stay in the worker, never in the job the page polls
+      return job;
+    });
+  };
+  R['GET /api/jobs'] = function (q) {
+    var j = jobs[q.id];
+    if (!j) throw ApiError('Job not found', 404);
+    return clone(j);
+  };
+
+  // ---------------------------------------------------------------- entry points used by app.js
+  function api(method, path, body, cb, rawBody) {
+    var url = new URL(path, location.href), q = {}, fn = R[method + ' ' + url.pathname];
+    url.searchParams.forEach(function (v, k) { q[k] = v; });
+    Promise.resolve().then(function () {
+      if (!fn) throw ApiError('Not available without a hub: ' + url.pathname, 404);
+      return fn(q, body || {}, rawBody);
+    }).then(function (r) { if (cb) cb(r || {}); }, function (e) {
+      if (!e.api) console.error(e);
+      if (cb) cb({ error: e.message || String(e) });
+    });
+  }
+  // Export / import everything this browser keeps, to move it to another phone or tablet.
+  function exportData() {
+    return { app: 'R2z Aurora WLED', kind: 'browser-setup', version: 1, exported: new Date().toISOString(),
+      devices: db.devices, groups: db.groups, scenes: db.scenes, prefs: db.prefs };
+  }
+  function importData(o) {
+    if (!o || o.kind !== 'browser-setup') throw new Error("That isn't an R²z Aurora WLED setup file");
+    ['devices', 'groups', 'scenes', 'prefs'].forEach(function (k) { if (o[k]) { db[k] = o[k]; save(k); } });
+    lastPoll = 0;
+  }
+  window.AuroraLocal = { api: api, exportData: exportData, importData: importData };
+})();
