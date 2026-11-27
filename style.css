@@ -745,3 +745,8 @@ body.standalone .standalone-only { display: block; }
 .fb-links .btn.primary { background: #3b6fe0; }
 .about-links { margin-top: 8px; font-size: 14px; color: #8c93a5; }
 #toast .toast-act + .toast-act { margin-left: 8px; background: #fff; color: #1a1a1a; }
+
+/* other brands */
+.badge.brand { background: #2b2347; color: #d9c8ff; }
+#brandKind { width: 100%; margin: 4px 0 6px; }
+#brandForm .row input { -webkit-box-flex: 1; flex: 1 1 180px; min-width: 0; }
