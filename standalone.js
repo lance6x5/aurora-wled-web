@@ -7,13 +7,14 @@
 (function () {
   'use strict';
   var HTTP_TIMEOUT = 4000;
-  var REPORT_REPO = 'lance6x5/wled-hub';
+  var REPORT_REPO = 'lance6x5/aurora-wled-web';   // public, so anyone using the Pages site can file issues
   var STATE_KEYS = ['on', 'bri', 'transition', 'ps', 'pl', 'mainseg', 'udpn', 'nl'];
   var SEG_KEYS = ['id', 'start', 'stop', 'on', 'bri', 'col', 'fx', 'pal', 'sx', 'ix', 'n', 'sel'];
   var STATE_SKIP = ['ps', 'pl', 'lor', 'udpn', 'v', 'rb', 'time', 'tb'];
   var LOOK_KEYS = ['col', 'fx', 'pal', 'sx', 'ix', 'c1', 'c2', 'c3', 'o1', 'o2', 'o3', 'si', 'm12', 'cct', 'on', 'bri'];
   var PREF_KEYS = { favFx: 200, favPal: 200, favPresets: 200, recentColors: 12, sceneOrder: 500, deviceOrder: 500 };
-  var REPORT_LABEL = { bug: 'bug', idea: 'enhancement' };
+  var REPORT_KINDS = { bug: ['Problem', ['bug']], feature: ['Feature request', ['enhancement', 'feature']],
+    idea: ['Improvement', ['enhancement']], question: ['Question', ['question']] };
   var MAX_FIRMWARE = 16 * 1024 * 1024;
   var STARTED = Date.now() / 1000;
 
@@ -558,7 +559,7 @@
       }, function () { throw ApiError("Couldn't reach GitHub. It will be sent when you're back online.", 503); });
   }
   function reportBody(r) {
-    var c = r.context || {}, rows = [['Type', r.kind === 'bug' ? 'Problem' : 'Idea'], ['From', r.by], ['App', c.app], ['Page', c.page], ['Screen', c.screen],
+    var c = r.context || {}, rows = [['Type', (REPORT_KINDS[r.kind] || ['Report'])[0]], ['From', r.by], ['App', c.app], ['Page', c.page], ['Screen', c.screen],
       ['Browser', c.browser], ['Hub', c.hub], ['Lights', c.lights], ['Reported', new Date(r.created * 1000).toISOString().slice(0, 16).replace('T', ' ')]];
     return (r.details || '_No details given._') + '\n\n---\n| | |\n|---|---|\n' +
       rows.filter(function (x) { return x[1]; }).map(function (x) { return '| ' + x[0] + ' | ' + String(x[1]).replace(/\|/g, '/') + ' |'; }).join('\n') +
@@ -572,7 +573,7 @@
     var repo = reportGithub().repo;
     return db.reports.map(function (r) {
       var o = Object.assign({}, r);
-      if (o.status !== 'sent') o.openUrl = 'https://github.com/' + repo + '/issues/new?labels=' + encodeURIComponent(REPORT_LABEL[r.kind]) +
+      if (o.status !== 'sent') o.openUrl = 'https://github.com/' + repo + '/issues/new?labels=' + encodeURIComponent(REPORT_KINDS[r.kind][1].join(',')) +
         '&title=' + encodeURIComponent(r.title) + '&body=' + encodeURIComponent(reportBody(r).slice(0, 6000));
       return o;
     }).reverse();
@@ -586,7 +587,7 @@
     sending = waiting.reduce(function (chain, r) {
       return chain.then(function () {
         if (stop) return;
-        var payload = { title: r.title, body: reportBody(r), labels: [REPORT_LABEL[r.kind]] };
+        var payload = { title: r.title, body: reportBody(r), labels: REPORT_KINDS[r.kind][1] };
         return githubApi(token, 'POST', '/repos/' + repo + '/issues', payload).catch(function (e) {
           if (e.code !== 422) throw e;
           delete payload.labels;
@@ -653,7 +654,7 @@
   };
   R['GET /api/reports'] = function () { return { reports: reportList(), github: reportGithub() }; };
   R['POST /api/reports'] = function (q, b) {
-    if (!REPORT_LABEL[b.kind]) throw ApiError('Choose Problem or Idea');
+    if (!REPORT_KINDS[b.kind]) throw ApiError('Choose what kind of report this is');
     var title = String(b.title || '').trim();
     if (!title) throw ApiError('Give it a short title');
     var c = b.context || {};

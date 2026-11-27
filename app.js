@@ -97,11 +97,11 @@
     var t = $('toast');
     clear(t);
     t.appendChild(el('span', null, msg));
-    if (action) {
-      var b = el('button', 'toast-act', action.label);
-      b.onclick = function () { t.className = ''; action.fn(); };
+    each(action ? [].concat(action).filter(Boolean) : [], function (act) {   // one action or a list, e.g. [Undo, Report]
+      var b = el('button', 'toast-act', act.label);
+      b.onclick = function () { t.className = ''; act.fn(); };
       t.appendChild(b);
-    }
+    });
     t.className = 'show' + (bad ? ' bad' : '');
     clearTimeout(toastTimer);
     toastTimer = setTimeout(function () { t.className = bad ? 'bad' : ''; }, action ? 8000 : bad ? 6000 : 2500);
@@ -202,15 +202,24 @@
   function devName(id) { var d = S.byId[id]; return d ? d.name : id; }
 
   // Summarise a {results:{id:{ok,error}}} response. Silent on full success unless a label is given.
+  // A Report button for error messages: opens the feedback form with the error already filled in.
+  function reportAction(msg) {
+    return { label: 'Report', fn: function () {
+      openReportForm('bug', { title: String(msg).slice(0, 100), details: 'This message appeared: ' + msg + '\n\nWhat I was doing: ' });
+    } };
+  }
   function report(r, label) {
     notePinErrors(r.results);
-    if (r.error) { toast(r.error, true); return; }
+    if (r.error) { toast(r.error, true, /reach|HTTP 5|timeout|failed|error/i.test(r.error) ? reportAction(r.error) : null); return; }
     var res = r.results || {}, ok = 0, bad = [];
     for (var id in res) {
       if (res[id].ok) ok++; else bad.push(devName(id) + ': ' + res[id].error);
     }
     var undo = label && r.undo && ok ? { label: 'Undo', fn: function () { undoLast(r.undo); } } : null;
-    if (bad.length) toast((label ? label + ': ' : '') + ok + ' ok, ' + bad.length + ' failed (' + bad.join('; ') + ')', true, undo);
+    if (bad.length) {
+      var msg = (label ? label + ': ' : '') + ok + ' ok, ' + bad.length + ' failed (' + bad.join('; ') + ')';
+      return toast(msg, true, [undo, reportAction(msg)]);
+    }
     else if (label) toast(label + ': ' + plural(ok, 'device'), false, undo);
   }
   // Puts every light touched by the last change back the way it was.
@@ -2961,15 +2970,18 @@
     });
   }
 
+  // Public project page (the hub's own repository is private) and the GitHub Pages edition.
+  var PROJECT_HOME = 'https://github.com/lance6x5/aurora-wled-web', WEB_EDITION = 'https://lance6x5.github.io/aurora-wled-web/';
   // ---- problems & ideas: saved on the hub, filed as GitHub issues by the hub (issues-only key)
   var FB = { list: [], github: null };
   var FB_PAGES = { control: 'Control', sync: 'Manage › Sync', settings: 'Manage › Settings', update: 'Manage › Update',
-    devices: 'Devices', about: 'About' };
+    devices: 'Devices', about: 'About', feedback: 'Feedback' };
   function loadReports() {
     api('GET', '/api/reports', null, function (r) {
       if (r.error) return;
       FB.list = r.reports || [];
       FB.github = r.github;
+      if (FB.github && FB.github.repo) $('issuesLink').href = 'https://github.com/' + FB.github.repo + '/issues';
       renderReports();
     });
   }
@@ -2985,7 +2997,8 @@
       txt.appendChild(document.createTextNode(g.via === 'gh' ? ' · using the GitHub sign-in (' + g.account + ') on the hub computer' : ' · key ••••' + g.keyEnd));
     } else {
       line.className = 'fb-github warn';
-      txt.appendChild(document.createTextNode("This hub isn't connected to GitHub yet. Reports wait here until it is, or open them in GitHub yourself."));
+      txt.appendChild(document.createTextNode(STANDALONE ? 'Tap Open in GitHub on a report to file it (sign in to GitHub), or connect a GitHub key to send them automatically.' :
+        "This hub isn't connected to GitHub yet. Reports wait here until it is, or open them in GitHub yourself."));
     }
     line.appendChild(txt);
     var waiting = FB.list.filter(function (x) { return x.status !== 'sent'; }).length;
@@ -3009,7 +3022,7 @@
     clear(box);
     each(FB.list, function (r) {
       var row = el('div', 'fb-row'), main = el('div', 'main'), title = el('div', 'title'), meta = el('div', 'meta');
-      title.appendChild(el('span', 'fb-kind ' + r.kind, r.kind === 'bug' ? 'Problem' : 'Idea'));
+      title.appendChild(el('span', 'fb-kind ' + r.kind, (FB_KINDS[r.kind] || ['Report'])[0]));
       title.appendChild(document.createTextNode(r.title));
       meta.appendChild(document.createTextNode(fmtDate(r.created) + (r.by ? ' · ' + r.by : '') + ' · '));
       if (r.status === 'sent') {
@@ -3040,14 +3053,29 @@
       box.appendChild(row);
     });
   }
-  function openReportForm(kind) {
+  // What you can send: name, button label, title / details hints.
+  var FB_KINDS = {
+    bug: ['Problem', 'Report a problem', 'e.g. Brightness slider jumps on the Porch light',
+      'What happened, what you expected, and the steps to make it happen again.'],
+    feature: ['Feature request', 'Request a feature', 'e.g. Sunrise alarm that fades the bedroom lights on',
+      'What would you like it to do, and when would you use it?'],
+    idea: ['Improvement', 'Suggest an improvement', 'e.g. Make the scene buttons bigger on the wall panel',
+      'What could work better, and how would you like it to work?'],
+    question: ['Question', 'Ask a question', 'e.g. Can two rooms share one light?', 'What would you like to know?']
+  };
+  // prefill: {title, details} - used by the Report button on error messages
+  function openReportForm(kind, prefill) {
     var page = FB_PAGES[S.tab] || S.tab, box = $('modalBox');
     clear(box);
     var form = el('div', 'fb-form');
-    form.appendChild(el('h3', null, 'Problems & ideas'));
-    var seg = el('div', 'seg-btns'), bBug = el('button', null, 'Report a problem'), bIdea = el('button', null, 'Suggest an idea');
-    seg.appendChild(bBug);
-    seg.appendChild(bIdea);
+    form.appendChild(el('h3', null, 'Feedback'));
+    var seg = el('div', 'seg-btns fb-kinds'), kindBtns = {};
+    for (var k in FB_KINDS) {
+      kindBtns[k] = el('button', null, FB_KINDS[k][1]);
+      kindBtns[k].setAttribute('data-kind', k);
+      kindBtns[k].onclick = function () { setKind(this.getAttribute('data-kind')); };
+      seg.appendChild(kindBtns[k]);
+    }
     form.appendChild(seg);
     function field(label, node) {
       var l = el('label', 'flabel', label);
@@ -3060,15 +3088,16 @@
     title.maxLength = 120;
     by.value = load('fbBy', '');
     function setKind(k) {
-      kind = k;
-      bBug.className = k === 'bug' ? 'active' : '';
-      bIdea.className = k === 'idea' ? 'active' : '';
-      title.placeholder = k === 'bug' ? 'e.g. Brightness slider jumps on the Porch light' : 'e.g. Sunrise alarm that fades the bedroom lights on';
-      details.placeholder = k === 'bug' ? 'What happened, what you expected, and the steps to make it happen again.' : 'What would you like it to do, and when would you use it?';
+      kind = FB_KINDS[k] ? k : 'bug';
+      for (var x in kindBtns) kindBtns[x].className = x === kind ? 'active' : '';
+      title.placeholder = FB_KINDS[kind][2];
+      details.placeholder = FB_KINDS[kind][3];
     }
-    bBug.onclick = function () { setKind('bug'); };
-    bIdea.onclick = function () { setKind('idea'); };
-    setKind(kind || 'bug');
+    setKind(kind);
+    if (prefill) {
+      title.value = (prefill.title || '').slice(0, 120);
+      details.value = prefill.details || '';
+    }
     form.appendChild(el('p', 'hint', 'Also attached: app version, page (' + page + '), screen size, browser, the hub\'s system and how many lights of each ' +
       'type and firmware you have. Never passwords, PINs, device names or addresses.'));
     var row = el('div', 'row actions'), send = el('button', 'primary', 'Send'), cancel = el('button', null, 'Cancel');
@@ -3086,7 +3115,7 @@
         if (r.error) return toast(r.error, true);
         closeModal();
         var rep = r.report;
-        if (rep.status === 'sent') toast((kind === 'bug' ? 'Problem' : 'Idea') + ' logged on GitHub as issue #' + rep.issue);
+        if (rep.status === 'sent') toast(FB_KINDS[kind][0] + ' logged on GitHub as issue #' + rep.issue);
         else toast(r.github && r.github.connected ? 'Saved. ' + (rep.error || 'It will be sent to GitHub shortly.') :
           'Saved on this hub. Connect it to GitHub on the About page, or use Open in GitHub.', true);
         loadReports();
@@ -3165,9 +3194,14 @@
   }
 
   function initAboutTab() {
-    on('fbBug', 'click', function () { openReportForm('bug'); });
-    on('fbIdea', 'click', function () { openReportForm('idea'); });
+    each(document.querySelectorAll('.fb-tile'), function (t) {
+      t.addEventListener('click', function () { openReportForm(t.getAttribute('data-kind')); }, false);
+    });
     on('fbFooter', 'click', function () { openReportForm('bug'); });
+    on('aboutFeedback', 'click', function (e) { e.preventDefault(); showTab('feedback'); });
+    $('homeLink').href = $('aboutHome').href = PROJECT_HOME;
+    $('webLink').href = WEB_EDITION;
+    $('issuesLink').href = PROJECT_HOME + '/issues';
     on('aboutAll', 'click', function () {
       var bodies = document.querySelectorAll('#aboutChangelog .ver > div'), arrows = document.querySelectorAll('#aboutChangelog .arrow');
       var anyClosed = false;
@@ -3746,6 +3780,7 @@
     if (name === 'update') { loadFirmware(); loadOtaLocks(); }
     if (name === 'devices') renderDevicesTab();
     if (name === 'about') loadAbout();
+    if (name === 'feedback') loadReports();
     // The About tab has its own full Silverlight DevTech footer; every other tab shows the bottom copyright bar.
     setBodyClass('no-agbar', name === 'about');
     store('tab', name);

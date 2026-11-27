@@ -1,0 +1,36 @@
+name: Report a problem
+description: Something doesn't work, or works in a way you didn't expect
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to make it happen again
+      placeholder: "1. Open the Control tab\n2. Select the Porch light\n3. ..."
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      description: Shown on the About page.
+  - type: dropdown
+    id: edition
+    attributes:
+      label: Which edition?
+      options: [Hub (on a computer or Raspberry Pi), Single-file hub, GitHub Pages (in the browser)]
+  - type: input
+    id: device
+    attributes:
+      label: Phone, tablet or browser
+      placeholder: e.g. Samsung Tab A, Chrome 150
+  - type: input
+    id: wled
+    attributes:
+      label: WLED version and chip of the lights involved
+      placeholder: e.g. 0.15.1 on ESP32
