@@ -153,6 +153,279 @@
     return n;
   }
 
+
+  // ---------------------------------------------------------------- other brands (the web-based ones; see server.py)
+  // They only work here if the device lets web pages talk to it (CORS); the hub always works.
+  function kindOf(d) { return (d && d.kind) || 'wled'; }
+  function requireWled(d) { if (kindOf(d) !== 'wled') throw new Error('only for WLED lights'); }
+  function httpJson(url, method, payload, headers, timeout) {
+    var u = new URL(url), ctl = new AbortController(), t = setTimeout(function () { ctl.abort(); }, timeout || HTTP_TIMEOUT);
+    var o = Object.assign({ method: method || 'GET', signal: ctl.signal, cache: 'no-store', headers: Object.assign({}, headers || {}) }, localHint(u.host));
+    if (payload != null) { o.body = JSON.stringify(payload); o.headers['Content-Type'] = 'application/json'; }
+    return fetch(url, o).then(function (r) {
+      clearTimeout(t);
+      return r.text().then(function (txt) {
+        if (!r.ok) { var e = new Error('HTTP ' + r.status); e.status = r.status; throw e; }
+        try { return JSON.parse(txt); } catch (x) { return txt; }
+      });
+    }, function (e) {
+      clearTimeout(t);
+      throw new Error(e && e.name === 'AbortError' ? 'timeout' : "can't reach it (allow Local network access; some devices don't let web pages in)");
+    });
+  }
+  function solidState(on, bri, rgb) {
+    return { on: !!on, bri: Math.max(0, Math.min(255, Math.round(bri))), mainseg: 0,
+      seg: [{ id: 0, start: 0, stop: 1, on: true, bri: 255, col: [rgb.slice(0, 3).map(Math.round), [0, 0, 0], [0, 0, 0]], fx: 0, pal: 0, sx: 128, ix: 128 }] };
+  }
+  function wanted(p, cur) {
+    cur = cur || {};
+    var on = 'on' in p ? p.on : ('on' in cur ? cur.on : true), bri = 'bri' in p ? p.bri : ('bri' in cur ? cur.bri : 255), rgb = null;
+    if (on === 't') on = !cur.on;
+    var segs = Array.isArray(p.seg) ? p.seg : p.seg && typeof p.seg === 'object' ? [p.seg] : [];
+    for (var i = 0; i < segs.length && !rgb; i++) {
+      var c = segs[i] && segs[i].col, f = Array.isArray(c) && c.length ? c[0] : null;
+      if (typeof f === 'string' && /^[0-9a-f]{6}/i.test(f)) f = [parseInt(f.substr(0, 2), 16), parseInt(f.substr(2, 2), 16), parseInt(f.substr(4, 2), 16)];
+      if (Array.isArray(f) && f.length >= 3) rgb = !f[0] && !f[1] && !f[2] && f[3] ? [255, 241, 214] : f.slice(0, 3);
+    }
+    if (!rgb) rgb = ((mainSegment(cur).col || [[255, 160, 0]])[0] || [255, 160, 0]).slice(0, 3);
+    return [!!on, Math.max(0, Math.min(255, +bri)), rgb, p.transition];
+  }
+  function hsv2rgb(h, s) {
+    var i = Math.floor(h * 6), f = h * 6 - i, q = 1 - f * s, t = 1 - (1 - f) * s, p = 1 - s, v = [[1, t, p], [q, 1, p], [p, 1, t], [p, q, 1], [t, p, 1], [1, p, q]][((i % 6) + 6) % 6];
+    return v.map(function (x) { return Math.round(x * 255); });
+  }
+  function rgb2hsv(c) {
+    var r = c[0] / 255, g = c[1] / 255, b = c[2] / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn, h = 0;
+    if (d) h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return [((h / 6) + 1) % 1, mx ? d / mx : 0];
+  }
+  function kelvinRgb(k) {
+    var t = Math.max(1000, Math.min(40000, k)) / 100, r, g, b;
+    if (t <= 66) { r = 255; g = 99.4708025861 * Math.log(t) - 161.1195681661; b = t <= 19 ? 0 : 138.5177312231 * Math.log(t - 10) - 305.0447927307; }
+    else { r = 329.698727446 * Math.pow(t - 60, -0.1332047592); g = 288.1221695283 * Math.pow(t - 60, -0.0755148492); b = 255; }
+    return [r, g, b].map(function (x) { return Math.max(0, Math.min(255, Math.round(x))); });
+  }
+  function rgbToXy(c) {
+    var l = c.map(function (v) { v /= 255; return v > 0.04045 ? Math.pow((v + 0.055) / 1.055, 2.4) : v / 12.92; });
+    var X = l[0] * 0.4124 + l[1] * 0.3576 + l[2] * 0.1805, Y = l[0] * 0.2126 + l[1] * 0.7152 + l[2] * 0.0722, Z = l[0] * 0.0193 + l[1] * 0.1192 + l[2] * 0.9505, S = X + Y + Z;
+    return S ? [+(X / S).toFixed(4), +(Y / S).toFixed(4)] : [0.3227, 0.329];
+  }
+  function xyToRgb(xy) {
+    var x = xy[0], y = xy[1] || 1e-6, X = x / y, Z = (1 - x - y) / y;
+    var c = [X * 3.2406 - 1.5372 - Z * 0.4986, -X * 0.9689 + 1.8758 + Z * 0.0415, X * 0.0557 - 0.2040 + Z * 1.0570].map(function (v) {
+      v = Math.max(0, v);
+      return v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055;
+    }), m = Math.max(c[0], c[1], c[2], 1e-6);
+    return c.map(function (v) { return Math.round(255 * v / m); });
+  }
+  function brandInfo(d, label, name, extra) {
+    return Object.assign({ ver: null, name: d.alias || name || d.name, arch: kindOf(d), release: label, product: label, mac: '', ip: String(d.host).split(':')[0], kind: kindOf(d) }, extra || {});
+  }
+  var hueCache = {}, haCache = {};
+  var DRIVERS = {
+    hue: {
+      label: 'Philips Hue',
+      lights: function (d) {
+        var k = d.host + d.user, hit = hueCache[k];
+        if (hit && Date.now() - hit[0] < 1000) return Promise.resolve(hit[1]);
+        return httpJson('http://' + d.host + '/api/' + d.user + '/lights', 'GET', null, null, 3000).then(function (r) {
+          if (Array.isArray(r) && r[0] && r[0].error) throw new Error('Hue bridge: ' + r[0].error.description);
+          hueCache[k] = [Date.now(), r];
+          return r;
+        });
+      },
+      read: function (d) {
+        return this.lights(d).then(function (all) {
+          var l = all[d.light];
+          if (!l) throw new Error('no longer on the Hue bridge');
+          var st = l.state || {};
+          if (st.reachable === false) throw new Error("the bridge can't reach this lamp");
+          var rgb = st.colormode === 'xy' && st.xy ? xyToRgb(st.xy) : st.colormode === 'hs' ? hsv2rgb(st.hue / 65535, (st.sat || 254) / 254) :
+            st.colormode === 'ct' && st.ct ? kelvinRgb(1e6 / st.ct) : [255, 241, 214];
+          return [solidState(st.on, Math.round((st.bri || 254) * 255 / 254), rgb), brandInfo(d, 'Philips Hue', l.name, { product: l.productname || 'Philips Hue' })];
+        });
+      },
+      write: function (d, on, bri, rgb, tt) {
+        var self = this;
+        return this.lights(d).then(function (all) {
+          var l = all[d.light] || {}, body = { on: !!(on && bri > 0) };
+          if (body.on) { body.bri = Math.max(1, Math.min(254, Math.round(bri * 254 / 255))); if ('xy' in (l.state || {})) body.xy = rgbToXy(rgb); }
+          if (tt != null) body.transitiontime = tt;
+          delete hueCache[d.host + d.user];
+          return httpJson('http://' + d.host + '/api/' + d.user + '/lights/' + d.light + '/state', 'PUT', body, null, 4000);
+        });
+      }
+    },
+    nanoleaf: {
+      label: 'Nanoleaf',
+      read: function (d) {
+        return httpJson('http://' + d.host + '/api/v1/' + d.token + '/', 'GET', null, null, 3000).then(function (r) {
+          var st = r.state || {}, rgb = st.colorMode === 'ct' ? kelvinRgb((st.ct || {}).value || 4000) : hsv2rgb(((st.hue || {}).value || 0) / 360, ((st.sat || {}).value || 0) / 100);
+          return [solidState((st.on || {}).value, Math.round(((st.brightness || {}).value || 100) * 2.55), rgb), brandInfo(d, 'Nanoleaf', r.name, { product: r.model || 'Nanoleaf' })];
+        });
+      },
+      write: function (d, on, bri, rgb, tt) {
+        var body = { on: { value: !!(on && bri > 0) } };
+        if (body.on.value) {
+          var hs = rgb2hsv(rgb);
+          body.brightness = { value: Math.max(1, Math.round(bri / 2.55)) };
+          body.hue = { value: Math.round(hs[0] * 360) % 360 };
+          body.sat = { value: Math.round(hs[1] * 100) };
+        }
+        return httpJson('http://' + d.host + '/api/v1/' + d.token + '/state', 'PUT', body, null, 4000);
+      }
+    },
+    tasmota: {
+      label: 'Tasmota',
+      cmd: function (d, c) {
+        var q = 'cmnd=' + encodeURIComponent(c) + (d.user ? '&user=' + encodeURIComponent(d.user) + '&password=' + encodeURIComponent(d.password || '') : '');
+        return httpJson('http://' + d.host + '/cm?' + q, 'GET', null, null, 3000);
+      },
+      read: function (d) {
+        return this.cmd(d, 'State').then(function (st) {
+          var p = st.POWER || st.POWER1 || 'OFF', rgb = [255, 241, 214], bri = Math.round((+st.Dimmer || 100) * 2.55);
+          if (st.HSBColor) { var h = String(st.HSBColor).split(',').map(Number); rgb = hsv2rgb(h[0] / 360, h[1] / 100); bri = Math.round(h[2] * 2.55); }
+          return [solidState(p === 'ON', bri, rgb), brandInfo(d, 'Tasmota', d.name)];
+        });
+      },
+      write: function (d, on, bri, rgb) {
+        if (!on || bri <= 0) return this.cmd(d, 'Power 0');
+        var hs = rgb2hsv(rgb);
+        return this.cmd(d, 'Backlog Power 1; HSBColor ' + (Math.round(hs[0] * 360) % 360) + ',' + Math.round(hs[1] * 100) + ',' + Math.max(1, Math.round(bri / 2.55)));
+      }
+    },
+    esphome: {
+      label: 'ESPHome',
+      read: function (d) {
+        return httpJson('http://' + d.host + '/light/' + d.entity, 'GET', null, null, 3000).then(function (r) {
+          var c = r.color || null;
+          return [solidState(String(r.state).toUpperCase() === 'ON', r.brightness == null ? 255 : r.brightness, c ? [c.r, c.g, c.b] : [255, 241, 214]), brandInfo(d, 'ESPHome', r.name || d.name)];
+        });
+      },
+      write: function (d, on, bri, rgb, tt) {
+        var q = on && bri > 0 ? 'turn_on?brightness=' + bri + '&r=' + rgb[0] + '&g=' + rgb[1] + '&b=' + rgb[2] : 'turn_off?';
+        if (tt != null) q += '&transition=' + tt / 10;
+        return httpJson('http://' + d.host + '/light/' + d.entity + '/' + q, 'POST', {}, null, 4000);
+      }
+    },
+    ha: {
+      label: 'Home Assistant',
+      states: function (d) {
+        var k = d.host + d.token, hit = haCache[k];
+        if (hit && Date.now() - hit[0] < 1000) return Promise.resolve(hit[1]);
+        return httpJson(d.host + '/api/states', 'GET', null, { Authorization: 'Bearer ' + d.token }, 4000).then(function (list) {
+          var by = {};
+          (list || []).forEach(function (e) { by[e.entity_id] = e; });
+          haCache[k] = [Date.now(), by];
+          return by;
+        });
+      },
+      read: function (d) {
+        return this.states(d).then(function (by) {
+          var e = by[d.entity];
+          if (!e) throw new Error("Home Assistant doesn't have " + d.entity + ' any more');
+          if (e.state === 'unavailable' || e.state === 'unknown') throw new Error("Home Assistant says it's " + e.state);
+          var a = e.attributes || {}, rgb = a.rgb_color ? a.rgb_color.slice(0, 3) : a.hs_color ? hsv2rgb(a.hs_color[0] / 360, a.hs_color[1] / 100) :
+            a.color_temp_kelvin ? kelvinRgb(a.color_temp_kelvin) : [255, 241, 214];
+          return [solidState(e.state === 'on', a.brightness || (e.state === 'on' ? 255 : 0), rgb), brandInfo(d, 'Home Assistant', a.friendly_name, { product: 'Home Assistant' })];
+        });
+      },
+      write: function (d, on, bri, rgb, tt) {
+        return this.states(d).then(function (by) {
+          var a = ((by[d.entity] || {}).attributes) || {}, body = { entity_id: d.entity }, svc = on && bri > 0 ? 'turn_on' : 'turn_off';
+          if (tt != null) body.transition = tt / 10;
+          if (svc === 'turn_on') {
+            body.brightness = bri;
+            if ((a.supported_color_modes || []).some(function (m) { return ['rgb', 'rgbw', 'rgbww', 'hs', 'xy'].indexOf(m) >= 0; })) body.rgb_color = rgb.slice(0, 3);
+          }
+          delete haCache[d.host + d.token];
+          return httpJson(d.host + '/api/services/light/' + svc, 'POST', body, { Authorization: 'Bearer ' + d.token }, 5000);
+        });
+      }
+    }
+  };
+  function readState(d) { return kindOf(d) === 'wled' ? wled(d.host, '/json/state') : DRIVERS[kindOf(d)].read(d).then(function (r) { return r[0]; }); }
+  function keep(rec) {
+    var old = db.devices[rec.id] || {}, isNew = !old.id;
+    if (old.alias) rec.alias = old.alias;
+    db.devices[rec.id] = rec;
+    save('devices');
+    return pollOne(rec.id).then(function () { return [rec.id, isNew]; });
+  }
+  function addBrand(b) {
+    var kind = b.kind, host;
+    if (!DRIVERS[kind]) throw ApiError(kind + ' lights need the hub (the browser can\'t talk to them)');
+    if (kind === 'ha') {
+      var url = String(b.host || '').trim().replace(/\/+$/, '');
+      if (!/^https?:\/\//.test(url)) url = 'http://' + url;
+      if (/^http:\/\/[^/:]+$/.test(url)) url += ':8123';
+      var token = String(b.token || '').trim();
+      if (!token) throw ApiError('Paste a long-lived access token (Home Assistant: your profile > Security)');
+      return httpJson(url + '/api/states', 'GET', null, { Authorization: 'Bearer ' + token }, 6000).catch(function (e) {
+        throw ApiError(e.status === 401 ? 'Home Assistant rejected the token' : "Couldn't reach Home Assistant from this page. Add this site to cors_allowed_origins in Home Assistant's configuration.yaml (http:), or use the hub.");
+      }).then(function (states) {
+        var lights = states.filter(function (e) { return /^light\./.test(e.entity_id); });
+        if (b.entities == null) return { lights: lights.map(function (e) { return { entity: e.entity_id, name: (e.attributes || {}).friendly_name || e.entity_id, state: e.state }; }) };
+        return Promise.all(lights.filter(function (e) { return b.entities.indexOf(e.entity_id) >= 0; }).map(function (e) {
+          return keep({ id: 'ha:' + e.entity_id, kind: 'ha', host: url, token: token, entity: e.entity_id, name: (e.attributes || {}).friendly_name || e.entity_id });
+        }));
+      });
+    }
+    host = cleanHost(b.host);
+    if (kind === 'hue') {
+      return httpJson('http://' + host + '/api', 'POST', { devicetype: 'r2z_aurora#web' }, null, 5000).then(function (r) {
+        var err = r && r[0] && r[0].error;
+        if (err) throw ApiError(err.type === 101 ? 'Press the round button on top of the Hue Bridge, then tap Pair within 30 seconds' : 'Hue Bridge: ' + err.description);
+        var user = r[0].success.username;
+        return Promise.all([httpJson('http://' + host + '/api/' + user + '/config'), httpJson('http://' + host + '/api/' + user + '/lights')]).then(function (x) {
+          var bid = String(x[0].bridgeid || host).toLowerCase();
+          return Promise.all(Object.keys(x[1]).sort().map(function (n) {
+            return keep({ id: 'hue:' + bid + ':' + n, kind: 'hue', host: host, user: user, light: n, name: x[1][n].name || 'Hue ' + n });
+          }));
+        });
+      });
+    }
+    if (kind === 'nanoleaf') {
+      if (host.indexOf(':') < 0) host += ':16021';
+      return httpJson('http://' + host + '/api/v1/new', 'POST', {}, null, 5000).catch(function (e) {
+        throw ApiError(e.status === 403 ? 'Hold the Nanoleaf power button for 5-7 seconds until the lights flash, then tap Pair' : e.message);
+      }).then(function (r) {
+        return httpJson('http://' + host + '/api/v1/' + r.auth_token + '/').then(function (info) {
+          return Promise.all([keep({ id: 'nanoleaf:' + (info.serialNo || host), kind: 'nanoleaf', host: host, token: r.auth_token, name: info.name || 'Nanoleaf' })]);
+        });
+      });
+    }
+    if (kind === 'tasmota') {
+      var rec = { id: 'tasmota:' + host, kind: 'tasmota', host: host, name: host };
+      if (b.user) { rec.user = b.user; rec.password = b.password || ''; }
+      return DRIVERS.tasmota.cmd(rec, 'Status').then(function (st) {
+        if (!st || !st.Status) throw ApiError('No Tasmota device answered at ' + host);
+        rec.name = (st.Status.FriendlyName || [])[0] || st.Status.DeviceName || host;
+        return Promise.all([keep(rec)]);
+      });
+    }
+    if (kind === 'esphome') {
+      if (!b.entity) throw ApiError("Type the light's id as ESPHome shows it (e.g. porch_rgb). The web edition can't list them; the hub can.");
+      return Promise.all([keep({ id: 'esphome:' + host + ':' + b.entity, kind: 'esphome', host: host, entity: String(b.entity).replace(/^light-/, ''), name: b.entity })]);
+    }
+  }
+  var syncSig = {}, syncNow = {};
+  function liveSync() {
+    db.groups.forEach(function (g) {
+      var lead = g.leader, l = live[lead];
+      if (!lead || (g.members || []).indexOf(lead) < 0 || !l || !l.online || !l.state) return;
+      var look = lookPayload(l.state), sig = JSON.stringify(look);
+      if (syncSig[g.id] === sig && !syncNow[g.id]) return;
+      var first = !(g.id in syncSig) && !syncNow[g.id];
+      syncSig[g.id] = sig;
+      delete syncNow[g.id];
+      if (first) return;
+      var per = {};
+      g.members.forEach(function (m) { if (m !== lead && live[m] && live[m].online) per[m] = look; });
+      if (Object.keys(per).length) apply(per, false);
+    });
+  }
+
   // ---------------------------------------------------------------- the hub, in this browser
   var live = {}, metaCache = {}, presetCache = {}, jobs = {}, undoRec = null, releasesCache = [0, null], lastPoll = 0, polling = null;
 
@@ -162,6 +435,9 @@
     var d = db.devices[id];
     if (!d) return Promise.resolve();
     var l = liveOf(id);
+    if (kindOf(d) !== 'wled') return DRIVERS[kindOf(d)].read(d).then(function (r) {
+      l.state = r[0]; l.info = r[1]; l.online = true; l.fails = 0; l.error = null;
+    }, function (e) { l.fails++; l.error = e.message; if (l.fails >= 2) l.online = false; });
     return wled(d.host, '/json/si', null, 2500).then(function (si) {
       l.state = si.state || {};
       l.info = slimInfo(si.info || {});
@@ -174,12 +450,12 @@
     });
   }
   function pollAll() {
-    if (!polling) polling = Promise.all(Object.keys(db.devices).map(pollOne)).then(function () { lastPoll = Date.now(); polling = null; });
+    if (!polling) polling = Promise.all(Object.keys(db.devices).map(pollOne)).then(function () { lastPoll = Date.now(); polling = null; liveSync(); });
     return polling;
   }
   function view(id) {
     var d = db.devices[id], l = live[id] || {}, info = l.info || {};
-    return { id: id, host: d.host, name: info.name || d.name || d.host, online: !!l.online, error: l.error || null, state: slimState(l.state), info: info };
+    return { id: id, host: d.host, kind: kindOf(d), name: info.name || d.name || d.host, online: !!l.online, error: l.error || null, state: slimState(l.state), info: info };
   }
   function views() {
     return Object.keys(db.devices).map(view).sort(function (a, b) { return (a.name || '').toLowerCase() < (b.name || '').toLowerCase() ? -1 : 1; });
@@ -201,29 +477,36 @@
     })).then(function () { return out; });
   }
   function pushState(id, d, st) {
+    if (kindOf(d) !== 'wled') {
+      var w = wanted(st, liveOf(id).state);
+      return DRIVERS[kindOf(d)].write(d, w[0], w[1], w[2], w[3]).then(function () { liveOf(id).state = solidState(w[0], w[1], w[2]); liveOf(id).online = true; });
+    }
     return wled(d.host, '/json/state', Object.assign({}, st, { v: true })).then(function (resp) {
       if (resp && typeof resp === 'object' && resp.seg) { liveOf(id).state = resp; liveOf(id).online = true; }
       else if (resp && resp.error) throw new Error('device error ' + resp.error);
     });
   }
-  function apply(per) {
+  function apply(per, recordUndo) {
     var before = {};
-    Object.keys(per).forEach(function (i) { if (live[i] && live[i].online && live[i].state) before[i] = clone(live[i].state); });
+    if (recordUndo !== false) Object.keys(per).forEach(function (i) { if (live[i] && live[i].online && live[i].state) before[i] = clone(live[i].state); });
     var undoId = Object.keys(before).length ? uid() : null;
     if (undoId) undoRec = { id: undoId, states: before };
     return fanOut(Object.keys(per), function (i, d) { return pushState(i, d, per[i]); }).then(function (results) {
       var states = {};
       Object.keys(per).forEach(function (i) { states[i] = slimState((live[i] || {}).state); });
+      if (db.groups.some(function (g) { return g.leader && g.leader in per; })) setTimeout(liveSync, 0);   // followers match straight away
       return { results: results, states: states, undo: undoId };
     });
   }
   function getCfg(id) {
+    if (kindOf(dev(id)) !== 'wled') return Promise.reject(ApiError('Settings are only for WLED lights'));
     return wled(dev(id).host, '/json/cfg', null, 8000).then(function (c) {
       if (!c || typeof c !== 'object') throw ApiError(view(id).name + ' did not return its settings', 502);
       return c;
     });
   }
   function pushCfg(d, patch, reboot, pin) {
+    if (kindOf(d) !== 'wled') return Promise.reject(new Error('only for WLED lights'));
     patch = Object.assign({}, patch);
     return wled(d.host, '/json/cfg', null, 8000).then(function (cur) {
       // Newer WLED clears linked ESP-NOW remotes on every cfg POST unless they are re-sent.
@@ -306,6 +589,7 @@
   function backup(targets, label) {
     var name = stamp() + (label ? '-' + label : ''), devices = {};
     return fanOut(targets, function (id, d) {
+      requireWled(d);
       return wledFetch(d.host, '/cfg.json', { method: 'GET' }, 8000).then(function (r) {
         JSON.parse(r.text);
         return r.text;
@@ -334,6 +618,7 @@
     return idbGet('backups', name).then(function (b) {
       if (!b) throw ApiError('Backup not found', 404);
       return fanOut(ids, function (id, d) {
+        requireWled(d);
         var saved = b.devices[id];
         if (!saved) throw new Error('not in this backup');
         var files = (withPresets && saved.presets ? [['presets.json', saved.presets]] : []).concat([['cfg.json', saved.cfg]]);   // cfg.json last: it reboots
@@ -352,6 +637,7 @@
 
   // ---- effects, palettes, presets
   function getMeta(id) {
+    if (kindOf(dev(id)) !== 'wled') return Promise.resolve({ eff: ['Solid'], pal: ['Default'], fxdata: [''], palx: {} });
     var d = dev(id), key = id + '|' + (liveOf(id).info || {}).ver;
     if (metaCache[key]) return Promise.resolve(metaCache[key]);
     return Promise.all([wled(d.host, '/json/eff'), wled(d.host, '/json/pal'), wled(d.host, '/json/fxdata').catch(function () { return []; })]).then(function (r) {
@@ -377,6 +663,7 @@
   function presetsOf(id) {
     var c = presetCache[id];
     if (c && Date.now() - c[0] < 30000) return Promise.resolve(c[1]);
+    if (kindOf(dev(id)) !== 'wled') return Promise.resolve([]);
     return wled(dev(id).host, '/presets.json', null, 6000).then(function (data) {
       var out = [];
       if (data && typeof data === 'object') Object.keys(data).forEach(function (k) {
@@ -644,6 +931,7 @@
     var name = String(b.name || '').trim().slice(0, 32);
     if (!name) throw ApiError('Name required');
     var d = dev(b.id);
+    if (kindOf(d) !== 'wled') { d.alias = name; save('devices'); return pollOne(d.id).then(function () { return { ok: true }; }); }
     return pushCfg(d, { id: { name: name } }, false, pinFor(b, d.id)).then(function () { return pollOne(d.id); }).then(function () { return { ok: true }; });
   };
   R['GET /api/about'] = function () {
@@ -780,11 +1068,11 @@
   };
   R['POST /api/backups/delete'] = function (q, b) { return idbDel('backups', b.name).then(function () { return { ok: true }; }); };
   R['POST /api/reboot'] = function (q, b) {
-    return fanOut(idList(b.targets), function (i, d) { return wled(d.host, '/json/state', { rb: true }); }).then(function (r) { return { results: r }; });
+    return fanOut(idList(b.targets), function (i, d) { requireWled(d); return wled(d.host, '/json/state', { rb: true }); }).then(function (r) { return { results: r }; });
   };
   R['POST /api/copy'] = function (q, b) {
     var targets = idList(b.targets).filter(function (t) { return t !== b.source; });
-    return wled(dev(b.source).host, '/json/state').then(function (src) {
+    return readState(dev(b.source)).then(function (src) {
       var per = {};
       targets.forEach(function (t) { per[t] = b.mode === 'full' ? fullPayload(src, (live[t] || {}).state) : lookPayload(src); });
       return apply(per);
@@ -795,6 +1083,7 @@
       try { JSON.parse(r.text); } catch (e) { throw ApiError('Source device returned an invalid presets.json'); }
       var targets = idList(b.targets).filter(function (t) { return t !== b.source; });
       return fanOut(targets, function (id, d) {
+        requireWled(d);
         return wledUpload(d.host, '/upload', 'data', 'presets.json', new Blob([r.text], { type: 'application/json' }), 30000).then(function (u) {
           if (u.status !== 200) throw new Error('HTTP ' + u.status + ' ' + stripHtml(u.text).slice(0, 80));
           delete presetCache[id];
@@ -823,8 +1112,11 @@
   R['POST /api/groups'] = function (q, b) {
     if (!Array.isArray(b.groups)) throw ApiError('groups must be a list');
     db.groups = b.groups.filter(function (g) { return String(g.name || '').trim(); }).map(function (g) {
-      return { id: g.id || uid(), name: String(g.name).trim().slice(0, 40), members: (g.members || []).filter(function (m) { return db.devices[m]; }) };
+      var members = (g.members || []).filter(function (m) { return db.devices[m]; }), e = { id: g.id || uid(), name: String(g.name).trim().slice(0, 40), members: members };
+      if (members.indexOf(g.leader) >= 0) e.leader = g.leader;
+      return e;
     });
+    db.groups.forEach(function (g) { if (g.leader) syncNow[g.id] = true; });
     save('groups');
     return { groups: db.groups };
   };
@@ -832,7 +1124,7 @@
   R['POST /api/scenes/save'] = function (q, b) {
     var name = String(b.name || '').trim().slice(0, 40) || 'Scene ' + new Date().toLocaleString(), snap = {};
     return fanOut(idList(b.targets), function (id, d) {
-      return wled(d.host, '/json/state').then(function (st) { snap[id] = omit(st, STATE_SKIP); });
+      return readState(d).then(function (st) { snap[id] = omit(st, STATE_SKIP); });
     }).then(function (results) {
       if (!Object.keys(snap).length) throw ApiError('None of the selected devices answered');
       var s = { id: uid(), name: name, created: Date.now() / 1000, states: snap };
@@ -886,7 +1178,7 @@
     if (!Array.isArray(b.plan)) throw ApiError('plan must be a list');
     var items = [], secrets = [];
     return Promise.all(b.plan.map(function (p) {
-      dev(p.id);
+      if (kindOf(dev(p.id)) !== 'wled') throw ApiError(view(p.id).name + " isn't a WLED light, so it can't be flashed");
       var name = safeFwName(p.file);
       return idbGet('firmware', name).then(function (f) {
         if (!f) throw ApiError('Firmware file ' + name + ' not found');
@@ -900,6 +1192,18 @@
       flashWorker(job, secrets);   // passwords stay in the worker, never in the job the page polls
       return job;
     });
+  };
+  R['POST /api/brands/add'] = function (q, b) {
+    return Promise.resolve(addBrand(b)).then(function (r) {
+      if (!Array.isArray(r)) return r;
+      return { added: r.map(function (x) { return view(x[0]).name; }), 'new': r.filter(function (x) { return x[1]; }).length };
+    });
+  };
+  R['POST /api/brands/find'] = function (q, b) {
+    if (b.kind !== 'hue') throw ApiError('Type the address; searching for these needs the hub');
+    return fetch('https://discovery.meethue.com/').then(function (r) { return r.json(); }).then(function (list) {
+      return { found: list.filter(function (x) { return x.internalipaddress; }).map(function (x) { return { host: x.internalipaddress, id: x.id }; }) };
+    }, function () { throw ApiError("Couldn't look up Hue bridges from this page. Type the bridge's IP address."); });
   };
   R['GET /api/jobs'] = function (q) {
     var j = jobs[q.id];
