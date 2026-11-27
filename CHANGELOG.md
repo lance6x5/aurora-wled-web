@@ -6,6 +6,11 @@ fixes and smaller changes the patch number (0.2.1). Edits picked up automaticall
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-11-27
+
+### Added
+- GitHub Pages edition at https://lance6x5.github.io/aurora-wled-web/ - control your lights from Chrome or Edge with no hub; setup is kept in the browser with Export / Import
+
 ## [0.15.0] - 2026-11-27
 
 ### Added
