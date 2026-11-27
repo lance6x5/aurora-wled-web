@@ -6,6 +6,16 @@ fixes and smaller changes the patch number (0.2.1). Edits picked up automaticall
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-11-27
+
+### Added
+- Feedback tab after About - report a problem, request a feature, suggest an improvement or ask a question; each becomes a GitHub issue
+- A Report button on error messages that fills in what went wrong
+- Project home links (Feedback tab and About) to the project page, the web edition and reported issues
+
+### Changed
+- The GitHub Pages edition files reports on the public project repo, so anyone using it can report
+
 ## [0.16.0] - 2026-11-27
 
 ### Added

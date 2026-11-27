@@ -724,3 +724,24 @@ nav button { position: relative; }
 /* GitHub Pages edition (no hub) */
 .standalone-only { display: none; }
 body.standalone .standalone-only { display: block; }
+
+/* feedback kinds */
+.fb-kinds button { -webkit-box-flex: 1; flex: 1 1 45%; }
+.fb-kind.feature { background: #1d4a3a; color: #b8f0d8; }
+.fb-kind.question { background: #4a3d1d; color: #ffe2a6; }
+
+/* Feedback tab */
+.fb-tiles { display: flex; flex-wrap: wrap; margin: 4px -5px 10px; }
+.fb-tile { width: calc(25% - 10px); margin: 5px; min-height: 120px; padding: 14px 12px; text-align: left; border-radius: 16px;
+  background: #1f2430; border: 1px solid #2f3646; }
+.fb-tile svg { display: block; width: 30px; height: 30px; margin-bottom: 8px; fill: none; stroke: currentColor; stroke-width: 1.8;
+  stroke-linecap: round; stroke-linejoin: round; }
+.fb-tile b { display: block; font-size: 16px; }
+.fb-tile span { display: block; font-size: 13px; color: #9aa1b3; margin-top: 4px; font-weight: 400; }
+.fb-tile.bug { color: #ffb3b3; } .fb-tile.feature { color: #9ff0c9; } .fb-tile.idea { color: #ffe199; } .fb-tile.question { color: #b8d4ff; }
+.fb-tile b { color: #e8eaf0; }
+@media (max-width: 820px), (orientation: portrait) { .fb-tile { width: calc(50% - 10px); } }
+.fb-links .btn { display: inline-block; text-decoration: none; padding: 10px 16px; margin: 4px; min-height: 44px; line-height: 24px; color: #e8eaf0; }
+.fb-links .btn.primary { background: #3b6fe0; }
+.about-links { margin-top: 8px; font-size: 14px; color: #8c93a5; }
+#toast .toast-act + .toast-act { margin-left: 8px; background: #fff; color: #1a1a1a; }

@@ -15,7 +15,7 @@
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <title>R²z Aurora WLED</title>
-<link rel="stylesheet" href="style.css?v=0.16.0">
+<link rel="stylesheet" href="style.css?v=0.17.0">
 </head>
 <body>
 
@@ -26,6 +26,7 @@
     <button data-tab="manage"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span>Manage</span><i id="badge-manage" class="nav-badge hidden"></i></button>
     <button data-tab="devices"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="13" height="10" rx="2"/><rect x="18" y="8" width="3" height="12" rx="1"/><path d="M7 20h7M10 14v6"/></svg><span>Devices</span><i id="badge-devices" class="nav-badge hidden"></i></button>
     <button data-tab="about"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg><span>About</span></button>
+    <button data-tab="feedback"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="M9 9.5h6M9 12.5h4"/></svg><span>Feedback</span></button>
   </nav>
   <div class="top-actions">
     <div class="power">
@@ -352,22 +353,40 @@
     </div>
 
     <div class="credit"><span class="logo">R&sup2;z</span> Aurora WLED &middot; every light, one command &middot; crafted by R2</div>
+      <div class="about-links"><a id="aboutHome" target="_blank" rel="noopener">Project home</a> &middot; <a href="#" id="aboutFeedback">Feedback</a></div>
   </section>
   <!-- ============================== ABOUT -->
+  <section id="tab-feedback" class="tab">
+    <div class="panel">
+      <h3>Feedback</h3>
+      <p class="hint">Tell us what's wrong or what you'd like. Each report becomes an issue on GitHub, so nothing is forgotten, and it's saved
+        here first, so nothing is lost while you're offline. When something fails, the error message has a Report button that fills in the details.</p>
+      <div class="fb-tiles">
+        <button class="fb-tile bug" data-kind="bug"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v3M5 8l2 2M19 8l-2 2M4 14h3M17 14h3M6 20l2-2M18 20l-2-2"/><rect x="8" y="7" width="8" height="12" rx="4"/></svg><b>Report a problem</b><span>Something doesn't work as it should</span></button>
+        <button class="fb-tile feature" data-kind="feature"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.4 5 5.6.8-4 3.9.9 5.5L12 15.6 7.1 18.2l.9-5.5-4-3.9 5.6-.8z"/></svg><b>Request a feature</b><span>Something new you'd like it to do</span></button>
+        <button class="fb-tile idea" data-kind="idea"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.8.8 1 1.6 1 2.5h6c0-.9.2-1.7 1-2.5A6 6 0 0 0 12 3z"/></svg><b>Suggest an improvement</b><span>Something that could work better</span></button>
+        <button class="fb-tile question" data-kind="question"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17v.5"/></svg><b>Ask a question</b><span>Not sure how something works?</span></button>
+      </div>
+      <div id="fbGithub" class="fb-github"></div>
+      <div id="fbList"></div>
+    </div>
+
+    <div class="panel">
+      <h3>Project home</h3>
+      <p class="hint">News, the latest version, instructions, and every problem and idea reported so far.</p>
+      <div class="row fb-links">
+        <a class="btn primary" id="homeLink" target="_blank" rel="noopener">Open project home</a>
+        <a class="btn" id="webLink" target="_blank" rel="noopener">Open the web edition</a>
+        <a class="btn" id="issuesLink" target="_blank" rel="noopener">See reported issues</a>
+      </div>
+    </div>
+  </section>
+
   <section id="tab-about" class="tab">
     <div class="panel about-hero">
       <div class="about-logo"><span class="logo">R&sup2;z</span><span class="logo-sub">Aurora</span><span class="logo-tag">WLED</span></div>
       <div class="about-tagline">Every light, one command.</div>
       <div class="about-version">Version <b id="aboutVersion">&hellip;</b><span id="aboutReleased"></span> &middot; crafted by R2</div>
-    </div>
-
-    <div class="panel" id="fbPanel">
-      <div class="row between"><h3>Problems &amp; ideas</h3>
-        <div class="fb-btns"><button id="fbBug" class="fb-bug">Report a problem</button><button id="fbIdea" class="primary">Suggest an idea</button></div></div>
-      <p class="hint">Spotted something wrong, or wish it did something more? Log it here and it becomes an issue on GitHub,
-        so nothing is forgotten. Reports are saved on this hub first, so they're never lost while it's offline.</p>
-      <div id="fbGithub" class="fb-github"></div>
-      <div id="fbList"></div>
     </div>
 
     <div class="panel">
@@ -418,7 +437,7 @@
 <footer id="agbar" class="ag-bar">
   <span class="ag-tile" aria-hidden="true"><span class="ag-num">47</span><span class="ag-sym">Ag</span></span><span class="ag-word"><span class="ag-w1">SILVERLIGHT</span><span class="ag-w2">DEVTECH &middot; EST. 2007</span></span>
   <span class="ag-bar-note">R&sup2;z Aurora WLED &middot; &copy; <span class="ag-year">2026</span> Silverlight DevTech. All rights reserved.</span>
-  <button id="fbFooter" class="ag-report" title="Report a problem or suggest an idea"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="M12 8v3M12 13.5v.5"/></svg><span>Report / idea</span></button>
+  <button id="fbFooter" class="ag-report" title="Report a problem, request a feature, suggest an improvement or ask a question"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="M12 8v3M12 13.5v.5"/></svg><span>Feedback</span></button>
 </footer>
 
 <div id="toast"></div>
@@ -426,7 +445,7 @@
 <div id="wall" class="wall hidden"></div>
 <div id="modal" class="modal hidden"><div class="modal-box" id="modalBox"></div></div>
 
-<script src="standalone.js?v=0.16.0"></script>
-<script src="app.js?v=0.16.0"></script>
+<script src="standalone.js?v=0.17.0"></script>
+<script src="app.js?v=0.17.0"></script>
 </body>
 </html>

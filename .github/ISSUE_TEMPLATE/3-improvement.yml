@@ -1,0 +1,14 @@
+name: Suggest an improvement
+description: Something that exists but could work better
+labels: [enhancement]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What could work better?
+    validations:
+      required: true
+  - type: textarea
+    id: how
+    attributes:
+      label: How would you like it to work?
