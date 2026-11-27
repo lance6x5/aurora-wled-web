@@ -285,12 +285,16 @@
     each(S.devices, function (d) { if (d.online) out.push(d.id); });
     return out;
   }
+  // Effects, palettes and presets come from a selected WLED light; other brands only have one colour.
+  function isWled(d) { return !d.kind || d.kind === 'wled'; }
+  function wledDevices() { return S.devices.filter(isWled); }
   function refDevice() {
+    var other = null;
     for (var i = 0; i < S.devices.length; i++) {
       var d = S.devices[i];
-      if (S.sel[d.id] && d.online) return d;
+      if (S.sel[d.id] && d.online) { if (isWled(d)) return d; other = other || d; }
     }
-    return null;
+    return other;
   }
   function findGroup(id) {
     for (var i = 0; i < S.groups.length; i++) if (S.groups[i].id === id) return S.groups[i];
@@ -487,7 +491,9 @@
     each(room.ids, function (id) { var d = S.byId[id]; if (d && d.online) { online.push(id); if (d.state && d.state.on) lit++; } });
     h.room = room;
     h.name.textContent = room.name;
-    h.count.textContent = !online.length ? 'offline' : lit ? lit + ' of ' + online.length + ' on' : 'off';
+    var grp = room.group ? findGroup(room.group) : null;
+    h.count.textContent = (!online.length ? 'offline' : lit ? lit + ' of ' + online.length + ' on' : 'off') +
+      (grp && grp.leader ? ' · ⇄ follows ' + devName(grp.leader) : '');
     h.power.textContent = lit ? 'ON' : 'OFF';
     h.power.className = 'rpower' + (lit ? ' on' : '');
     h.power.disabled = !online.length;
@@ -1168,10 +1174,11 @@
   function deviceLook(d) {
     var st = d.state || {}, seg = mainSeg(st) || {}, ver = (d.info && d.info.ver) || '?';
     return { fx: seg.fx, pal: seg.pal, col: seg.col, sx: seg.sx, ix: seg.ix, meta: lookMeta(d), palx: LOOK.palx[ver],
-      segs: (st.seg || []).length, on: !!(st.on && d.online), bri: st.bri };
+      segs: (st.seg || []).length, on: !!(st.on && d.online), bri: st.bri, brand: isWled(d) ? null : (d.info && d.info.release) || d.kind };
   }
   // "Rainbow · Party" (the palette only when the effect uses one), plus a segment count when there are several.
   function lookText(lk) {
+    if (lk && lk.brand) return lk.brand;
     if (!lk || !lk.meta || lk.fx === undefined) return '';
     var out = fxName(lk.fx, lk.meta) || 'Effect ' + lk.fx;
     if (fxInfo(lk.fx, lk.meta).pal && lk.pal !== undefined) out += ' · ' + (palName(lk.pal, lk.meta) || 'Default');
@@ -1566,12 +1573,12 @@
   // ======================================================================== sync tab
   function fillDevSelects() {
     each(document.querySelectorAll('.devSelect'), function (sel) {
-      var cur = sel.value, sig = '';
-      each(S.devices, function (d) { if (d.online) sig += d.id + d.name; });
+      var cur = sel.value, sig = '', list = sel.getAttribute('data-wled') ? wledDevices() : S.devices;
+      each(list, function (d) { if (d.online) sig += d.id + d.name; });
       if (sel.getAttribute('data-sig') === sig) return;
       sel.setAttribute('data-sig', sig);
       clear(sel);
-      each(S.devices, function (d) {
+      each(list, function (d) {
         if (!d.online) return;
         var o = el('option', null, d.name);
         o.value = d.id;
@@ -1702,7 +1709,7 @@
     S.fwDevCount = S.devices.length;
     clear(box);
     if (!S.devices.length) return emptyState(box, 'No devices yet', 'Find your lights on the Devices tab first.');
-    each(S.devices, function (d) {
+    each(wledDevices(), function (d) {
       var row = el('div', 'trow'), cb = el('input'), main = el('div', 'main'), sel = el('select');
       cb.type = 'checkbox';
       cb.checked = !!S.fwChecked[d.id];
@@ -1754,7 +1761,7 @@
     top.appendChild(hide);
     box.appendChild(top);
     var builds = {};
-    each(S.devices, function (d) { var b = buildOf(d); if (b) builds[b] = true; });
+    each(wledDevices(), function (d) { var b = buildOf(d); if (b) builds[b] = true; });
     each(S.releases.slice(0, 4), function (rel) {
       var panel = el('div', 'panel');
       var h = el('div', 'title', (rel.name || rel.tag) + (rel.prerelease ? ' (beta)' : ''));
@@ -1874,7 +1881,7 @@
 
     on('fwFlash', 'click', function () {
       var plan = [], missing = [], lines = [];
-      each(S.devices, function (d) {
+      each(wledDevices(), function (d) {
         if (!S.fwChecked[d.id] || !d.online) return;
         var f = S.fwChoice[d.id];
         if (!f) missing.push(d.name);
@@ -2320,7 +2327,7 @@
   function renderNetDevices() {
     var box = $('netDevices');
     clear(box);
-    each(S.devices, function (d) {
+    each(wledDevices(), function (d) {
       var info = NET.info[d.id], row = el('div', 'trow'), cb = el('input'), main = el('div', 'main');
       var plan = NET.plan[d.id] || (NET.plan[d.id] = { mode: 'keep' });
       cb.type = 'checkbox';
@@ -2378,7 +2385,7 @@
     var ssid = $('netSsid').value.trim(), psk = $('netPsk').value;
     var mode = document.querySelector('input[name=netMode]:checked').value;
     var ap = { ssid: $('apSsid').value.trim(), psk: $('apPsk').value, behav: $('apBehav').value };
-    each(S.devices, function (d) { if (NET.checked[d.id] && d.online && NET.info[d.id]) ids.push(d.id); });
+    each(wledDevices(), function (d) { if (NET.checked[d.id] && d.online && NET.info[d.id]) ids.push(d.id); });
     if (!ids.length) return toast('Tick the devices to update', true);
     if (psk && (psk.length < 8 || psk.length > 63)) return toast('Wi-Fi password must be 8-63 characters', true);
     if (mode === 'add' && !ssid) return toast('Enter the Wi-Fi name to add', true);
@@ -2534,7 +2541,7 @@
       cfgChanged();
     });
     on('netAll', 'click', function () {
-      each(S.devices, function (d) { if (d.online && NET.info[d.id]) NET.checked[d.id] = true; });
+      each(wledDevices(), function (d) { if (d.online && NET.info[d.id]) NET.checked[d.id] = true; });
       renderNetDevices();
     });
     on('netRefresh', 'click', loadNetInfo);
@@ -2589,7 +2596,7 @@
     box.appendChild(el('h3', null, 'Device settings PINs'));
     box.appendChild(el('div', 'hint', 'Only for devices with a settings PIN (WLED \u2192 Security & Updates). Leave a box blank to use the shared PIN. PINs are kept only while this page is open.'));
     var list = el('div', 'members');
-    each(S.devices, function (d) {
+    each(wledDevices(), function (d) {
       var row = el('label', 'pin-row'), name = el('span', 'pin-name', d.name), inp = el('input');
       if (S.pinNeeded[d.id]) name.appendChild(el('span', 'badge warn', S.pins[d.id] ? 'PIN entered' : 'needs PIN'));
       inp.type = 'text';
@@ -2631,6 +2638,7 @@
       var i = d.info || {}, row = el('div', 'trow'), main = el('div', 'main');
       var t = el('div', 'title', d.name);
       t.appendChild(el('span', 'badge ' + (d.online ? 'ok' : 'bad'), d.online ? 'online' : 'offline'));
+      if (!isWled(d)) t.appendChild(el('span', 'badge brand', i.release || d.kind));
       if (needsUpdate(d)) t.appendChild(el('span', 'badge warn', 'update to ' + STATUS.latest));
       main.appendChild(t);
       var parts = [];
@@ -2654,12 +2662,12 @@
       row.appendChild(main);
 
       function btn(label, cls, fn) { var b = el('button', cls, label); b.onclick = fn; row.appendChild(b); }
-      if (d.online) btn('Settings', null, function () { openSettings(d.id); });
+      if (d.online && isWled(d)) btn('Settings', null, function () { openSettings(d.id); });
       btn('Rename', null, function () {
-        var n = prompt('New name for ' + d.name + ' (saved on the device):', d.name);
+        var n = prompt('New name for ' + d.name + (isWled(d) ? ' (saved on the device):' : ':'), d.name);
         if (n && n !== d.name) post('/api/devices/rename', withPins({ id: d.id, name: n }), 'Renamed');
       });
-      btn('Reboot', null, function () {
+      if (isWled(d)) btn('Reboot', null, function () {
         if (confirm('Reboot ' + d.name + '?')) post('/api/reboot', { targets: [d.id] }, 'Rebooting');
       });
       btn('Remove', 'danger', function () {
@@ -2678,7 +2686,7 @@
       var row = el('div', 'trow'), main = el('div', 'main'), names = [];
       each(g.members, function (id) { names.push(devName(id)); });
       main.appendChild(el('div', 'title', g.name));
-      main.appendChild(el('div', 'meta', names.length ? names.join(', ') : 'empty'));
+      main.appendChild(el('div', 'meta', (names.length ? names.join(', ') : 'empty') + (g.leader ? ' · live sync: follows ' + devName(g.leader) : '')));
       var edit = el('button', null, 'Edit'), del = el('button', 'danger', 'Delete');
       edit.onclick = function () { editGroup(g); };
       del.onclick = function () {
@@ -2727,12 +2735,36 @@
       list.appendChild(lbl);
     });
     box.appendChild(list);
+    // Live sync: one light leads, the others (any brand) copy it whenever it changes.
+    box.appendChild(el('div', 'flabel', 'Live sync'));
+    var lead = el('select');
+    lead.style.width = '100%';
+    function fillLead() {
+      var cur = lead.value || g.leader || '';
+      clear(lead);
+      var none = el('option', null, 'Off: control the lights separately');
+      none.value = '';
+      lead.appendChild(none);
+      each(checks, function (cb) {
+        if (!cb.checked) return;
+        var o = el('option', null, 'Everyone follows ' + devName(cb.value));
+        o.value = cb.value;
+        lead.appendChild(o);
+      });
+      lead.value = cur;
+      if (lead.value !== cur) lead.value = '';
+    }
+    each(checks, function (cb) { cb.addEventListener('change', fillLead, false); });
+    fillLead();
+    box.appendChild(lead);
+    box.appendChild(el('p', 'hint', 'When the leading light changes colour, brightness or effect, the others match it within a couple of seconds, ' +
+      'whatever brand they are. Other brands copy the colour and brightness.'));
     var save = el('button', 'primary', 'Save'), cancel = el('button', null, 'Cancel');
     save.onclick = function () {
       if (!name.value.trim()) return toast('Give the group a name', true);
       var members = [];
       each(checks, function (cb) { if (cb.checked) members.push(cb.value); });
-      var updated = { id: g.id, name: name.value.trim(), members: members }, groups = [];
+      var updated = { id: g.id, name: name.value.trim(), members: members, leader: lead.value || null }, groups = [];
       each(S.groups, function (x) { groups.push(x.id === g.id ? updated : x); });
       if (isNew) groups.push(updated);
       saveGroups(groups);
@@ -2828,6 +2860,85 @@
     b.className = 'addr-banner';
   }
 
+  // ---- other brands: pair or connect, then they behave like any other light
+  var BRAND_FORMS = {
+    hue: ['Philips Hue', 'Your Hue Bridge address (or tap Find bridge). Press the round button on top of the bridge, then tap Pair within 30 seconds. ' +
+      'Every lamp on the bridge is added.', [['host', 'Bridge IP, e.g. 192.168.1.20']], 'Pair', true],
+    nanoleaf: ['Nanoleaf', 'Hold the power button on the Nanoleaf controller for 5-7 seconds until the lights flash, then tap Pair.',
+      [['host', 'Nanoleaf IP, e.g. 192.168.1.30']], 'Pair'],
+    tasmota: ['Tasmota', 'LED controllers and bulbs running Tasmota. Scan network finds them too. Fill in the user and password only if you set a web password.',
+      [['host', 'IP, e.g. 192.168.1.40'], ['user', 'Web user (optional)'], ['password', 'Web password (optional)', 'password']], 'Add'],
+    esphome: ['ESPHome', 'ESPHome devices with web_server: in their YAML. Scan network finds them too. Every light on the device is added.',
+      [['host', 'IP, e.g. 192.168.1.50']], 'Add'],
+    ha: ['Home Assistant', 'Adds any light Home Assistant controls, from any brand. Make a long-lived access token in Home Assistant: your profile > Security.',
+      [['host', 'Address, e.g. http://homeassistant.local:8123'], ['token', 'Long-lived access token', 'password']], 'Connect']
+  };
+  function renderBrandForm() {
+    var kind = $('brandKind').value, f = BRAND_FORMS[kind], box = $('brandForm'), inputs = {};
+    clear(box);
+    box.appendChild(el('p', 'hint', f[1]));
+    var row = el('div', 'row');
+    each(f[2], function (fld) {
+      var inp = el('input');
+      inp.type = fld[2] || 'text';
+      inp.placeholder = fld[1];
+      inp.setAttribute('autocomplete', 'off');
+      inputs[fld[0]] = inp;
+      row.appendChild(inp);
+    });
+    var go = el('button', 'primary', f[3]);
+    row.appendChild(go);
+    if (f[4]) {
+      var find = el('button', null, 'Find bridge');
+      find.onclick = function () {
+        find.disabled = true;
+        api('POST', '/api/brands/find', { kind: kind }, function (r) {
+          find.disabled = false;
+          if (r.error) return toast(r.error, true);
+          if (!r.found.length) return toast('No Hue Bridge found on this internet connection. Type its IP address.', true);
+          inputs.host.value = r.found[0].host;
+          toast('Found a Hue Bridge at ' + r.found[0].host + '. Press its button, then tap Pair.');
+        });
+      };
+      row.appendChild(find);
+    }
+    box.appendChild(row);
+    var pick = el('div', 'members');
+    box.appendChild(pick);
+    go.onclick = function () {
+      var body = { kind: kind };
+      for (var k in inputs) body[k] = inputs[k].value.trim();
+      if (!body.host) return toast('Fill in the address first', true);
+      if (kind === 'ha') {
+        var chosen = [].filter.call(pick.querySelectorAll('input:checked'), function () { return true; }).map(function (c) { return c.value; });
+        if (pick.children.length) body.entities = chosen;
+      }
+      go.disabled = true;
+      api('POST', '/api/brands/add', body, function (r) {
+        go.disabled = false;
+        if (r.error) return toast(r.error, true);
+        if (r.lights) {   // Home Assistant: choose which lights to add
+          clear(pick);
+          each(r.lights, function (l) {
+            var lbl = el('label'), cb = el('input');
+            cb.type = 'checkbox';
+            cb.value = l.entity;
+            cb.checked = true;
+            lbl.appendChild(cb);
+            lbl.appendChild(document.createTextNode(' ' + l.name + ' (' + l.entity + ')'));
+            pick.appendChild(lbl);
+          });
+          go.textContent = 'Add ' + plural(r.lights.length, 'light');
+          return toast(r.lights.length ? 'Untick any you don\'t want, then tap Add' : 'Home Assistant has no lights', !r.lights.length);
+        }
+        toast('Added ' + (r.added.length > 3 ? plural(r.added.length, 'light') : r.added.join(', ')));
+        clear(pick);
+        go.textContent = f[3];
+        refreshSoon();
+      });
+    };
+  }
+
   function initDevicesTab() {
     loadHubAddresses();
     api('GET', '/api/subnets', null, function (r) {
@@ -2857,6 +2968,7 @@
     });
     on('groupNew', 'click', function () { editGroup(null); });
     on('setupBtn', 'click', function () { openSetup('Find'); });
+    if ($('brandKind')) { on('brandKind', 'change', renderBrandForm); renderBrandForm(); }
     if (STANDALONE) {
       setBodyClass('standalone', true);
       on('exportSetup', 'click', function () {

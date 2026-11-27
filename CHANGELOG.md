@@ -6,6 +6,15 @@ fixes and smaller changes the patch number (0.2.1). Edits picked up automaticall
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-11-27
+
+### Added
+- Control Philips Hue, Nanoleaf, Tasmota, ESPHome and Home Assistant lights alongside WLED (Devices > Other lights)
+- Live sync groups - pick a leading light and the rest, any brand, follow it within about 2 seconds
+
+### Fixed
+- The Project home and Feedback links showed on the Devices tab instead of About
+
 ## [0.17.0] - 2026-11-27
 
 ### Added
