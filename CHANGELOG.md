@@ -6,6 +6,12 @@ fixes and smaller changes the patch number (0.2.1). Edits picked up automaticall
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-11-27
+
+### Added
+- LIFX, Govee, Yeelight and Magic Home (Wi-Fi LED controller) lights, with Find on my network
+- Philips Hue, Nanoleaf, Tasmota, ESPHome and Home Assistant in the GitHub Pages edition, plus live sync while the page is open
+
 ## [0.18.0] - 2026-11-27
 
 ### Added

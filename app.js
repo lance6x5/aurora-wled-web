@@ -2870,6 +2870,10 @@
       [['host', 'IP, e.g. 192.168.1.40'], ['user', 'Web user (optional)'], ['password', 'Web password (optional)', 'password']], 'Add'],
     esphome: ['ESPHome', 'ESPHome devices with web_server: in their YAML. Scan network finds them too. Every light on the device is added.',
       [['host', 'IP, e.g. 192.168.1.50']], 'Add'],
+    lifx: ['LIFX', 'Tap Find to look for LIFX lights on your network, or type one\'s IP address.', [['host', 'IP (optional), e.g. 192.168.1.60']], 'Add', 'find'],
+    govee: ['Govee', 'Switch on LAN Control for each light in the Govee app first (light settings). Then tap Find.', [['host', 'IP (optional)']], 'Add', 'find'],
+    yeelight: ['Yeelight', 'Switch on LAN Control in the Yeelight app first (light settings). Then tap Find.', [['host', 'IP (optional)']], 'Add', 'find'],
+    magichome: ['Magic Home', 'Magic Home, Zengge and most cheap "Wi-Fi LED controller" boxes. Tap Find, or type the IP address.', [['host', 'IP (optional)']], 'Add', 'find'],
     ha: ['Home Assistant', 'Adds any light Home Assistant controls, from any brand. Make a long-lived access token in Home Assistant: your profile > Security.',
       [['host', 'Address, e.g. http://homeassistant.local:8123'], ['token', 'Long-lived access token', 'password']], 'Connect']
   };
@@ -2889,15 +2893,31 @@
     var go = el('button', 'primary', f[3]);
     row.appendChild(go);
     if (f[4]) {
-      var find = el('button', null, 'Find bridge');
+      var find = el('button', null, kind === 'hue' ? 'Find bridge' : 'Find on my network');
       find.onclick = function () {
         find.disabled = true;
+        find.textContent = 'Looking…';
         api('POST', '/api/brands/find', { kind: kind }, function (r) {
           find.disabled = false;
+          find.textContent = kind === 'hue' ? 'Find bridge' : 'Find on my network';
           if (r.error) return toast(r.error, true);
-          if (!r.found.length) return toast('No Hue Bridge found on this internet connection. Type its IP address.', true);
-          inputs.host.value = r.found[0].host;
-          toast('Found a Hue Bridge at ' + r.found[0].host + '. Press its button, then tap Pair.');
+          if (kind === 'hue') {
+            if (!r.found.length) return toast('No Hue Bridge found on this internet connection. Type its IP address.', true);
+            inputs.host.value = r.found[0].host;
+            return toast('Found a Hue Bridge at ' + r.found[0].host + '. Press its button, then tap Pair.');
+          }
+          clear(pick);
+          if (!r.found.length) return toast('No new ' + f[0] + ' lights found. Check they\'re on this Wi-Fi' + (f[1].indexOf('LAN Control') >= 0 ? ' and LAN Control is on' : '') + '.', true);
+          each(r.found, function (it) {
+            var lbl = el('label'), cb = el('input');
+            cb.type = 'checkbox';
+            cb.checked = true;
+            cb.value = JSON.stringify(it);
+            lbl.appendChild(cb);
+            lbl.appendChild(document.createTextNode(' ' + (it.name || it.sku || f[0]) + ' (' + it.host + ')'));
+            pick.appendChild(lbl);
+          });
+          go.textContent = 'Add selected';
         });
       };
       row.appendChild(find);
@@ -2908,7 +2928,10 @@
     go.onclick = function () {
       var body = { kind: kind };
       for (var k in inputs) body[k] = inputs[k].value.trim();
-      if (!body.host) return toast('Fill in the address first', true);
+      if (f[4] === 'find' && pick.children.length) {
+        body.found = [].filter.call(pick.querySelectorAll('input'), function (c) { return c.checked; }).map(function (c) { return JSON.parse(c.value); });
+        if (!body.found.length) return toast('Tick the lights to add', true);
+      } else if (!body.host) return toast(f[4] === 'find' ? 'Tap Find, or type an IP address' : 'Fill in the address first', true);
       if (kind === 'ha') {
         var chosen = [].filter.call(pick.querySelectorAll('input:checked'), function () { return true; }).map(function (c) { return c.value; });
         if (pick.children.length) body.entities = chosen;
@@ -2968,7 +2991,16 @@
     });
     on('groupNew', 'click', function () { editGroup(null); });
     on('setupBtn', 'click', function () { openSetup('Find'); });
-    if ($('brandKind')) { on('brandKind', 'change', renderBrandForm); renderBrandForm(); }
+    if ($('brandKind')) {
+      if (STANDALONE) {   // LIFX, Govee, Yeelight and Magic Home use messages a browser can't send
+        each([].slice.call($('brandKind').options), function (o) { if (/lifx|govee|yeelight|magichome/.test(o.value)) o.parentNode.removeChild(o); });
+        BRAND_FORMS.esphome[2].push(['entity', 'Light id, e.g. porch_rgb']);
+        $('brandNote').textContent = 'In this web edition a light works only if it lets web pages talk to it. Home Assistant needs this site in ' +
+          'cors_allowed_origins; LIFX, Govee, Yeelight and Magic Home need the hub.';
+      }
+      on('brandKind', 'change', renderBrandForm);
+      renderBrandForm();
+    }
     if (STANDALONE) {
       setBodyClass('standalone', true);
       on('exportSetup', 'click', function () {
