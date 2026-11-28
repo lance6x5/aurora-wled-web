@@ -1273,7 +1273,7 @@
       applyPresetByName(name);
     } else {
       var seg = {};
-      if (PV.fx !== null) { seg.fx = PV.fx; S.curFx = PV.fx; }
+      if (PV.fx !== null) { seg.fx = PV.fx; S.curFx = PV.fx; if (S.meta && S.meta.eff) seg.fxname = S.meta.eff[PV.fx]; }   // other brands pick effects by name
       if (PV.pal !== null) { seg.pal = PV.pal; S.curPal = PV.pal; }
       clearPending();
       if (keys(seg).length) live({ on: true, seg: seg });
@@ -2874,6 +2874,20 @@
     govee: ['Govee', 'Switch on LAN Control for each light in the Govee app first (light settings). Then tap Find.', [['host', 'IP (optional)']], 'Add', 'find'],
     yeelight: ['Yeelight', 'Switch on LAN Control in the Yeelight app first (light settings). Then tap Find.', [['host', 'IP (optional)']], 'Add', 'find'],
     magichome: ['Magic Home', 'Magic Home, Zengge and most cheap "Wi-Fi LED controller" boxes. Tap Find, or type the IP address.', [['host', 'IP (optional)']], 'Add', 'find'],
+    twinkly: ['Twinkly', 'Tap Find to look for Twinkly lights on your network, or type one\'s IP address. Colour, brightness and your saved movies.',
+      [['host', 'IP (optional), e.g. 192.168.1.70']], 'Add', 'find'],
+    wiz: ['WiZ', 'WiZ and Philips WiZ bulbs and strips. Tap Find, or type the IP address. Their built-in scenes appear as effects.',
+      [['host', 'IP (optional)']], 'Add', 'find'],
+    shelly: ['Shelly', 'Shelly RGBW2, Bulb, Duo, Dimmer and Plus / Pro RGBW. Scan network finds them too. Fill in the user and password only if you set one.',
+      [['host', 'IP, e.g. 192.168.1.80'], ['user', 'User (optional)'], ['password', 'Password (optional)', 'password']], 'Add'],
+    pixelblaze: ['Pixelblaze', 'On/off, brightness and choosing patterns (your patterns appear as effects).', [['host', 'IP, e.g. 192.168.1.90']], 'Add'],
+    openrgb: ['OpenRGB (PC RGB)', 'Start OpenRGB on the PC with the SDK server on (SDK Server tab > Start server). All its fans, strips and keyboards act as one light.',
+      [['host', 'PC IP, e.g. 192.168.1.10']], 'Add'],
+    hyperion: ['Hyperion / HyperHDR', 'TV ambilight. Off, colour, brightness, its effects, and "Screen capture" to go back to following the TV. ' +
+      'Paste a token only if you switched on API authorisation.', [['host', 'IP, e.g. 192.168.1.95'], ['token', 'Token (optional)', 'password']], 'Add'],
+    tuya: ['Tuya / Smart Life', 'Needs each light\'s device id and 16-character local key, fetched once with the free tinytuya tool (python -m tinytuya wizard). ' +
+      'Tap Find to fill in the address and id, then paste the key. Protocol 3.1 and 3.3 lights only; newer ones work through Home Assistant.',
+      [['host', 'IP (optional with Find)'], ['devid', 'Device id'], ['key', 'Local key', 'password']], 'Add', 'find'],
     ha: ['Home Assistant', 'Adds any light Home Assistant controls, from any brand. Make a long-lived access token in Home Assistant: your profile > Security.',
       [['host', 'Address, e.g. http://homeassistant.local:8123'], ['token', 'Long-lived access token', 'password']], 'Connect']
   };
@@ -2914,7 +2928,7 @@
             cb.checked = true;
             cb.value = JSON.stringify(it);
             lbl.appendChild(cb);
-            lbl.appendChild(document.createTextNode(' ' + (it.name || it.sku || f[0]) + ' (' + it.host + ')'));
+            lbl.appendChild(document.createTextNode(' ' + (it.name || it.sku || f[0]) + ' (' + it.host + (it.ver ? ', v' + it.ver : '') + ')'));
             pick.appendChild(lbl);
           });
           go.textContent = 'Add selected';
@@ -2993,10 +3007,10 @@
     on('setupBtn', 'click', function () { openSetup('Find'); });
     if ($('brandKind')) {
       if (STANDALONE) {   // LIFX, Govee, Yeelight and Magic Home use messages a browser can't send
-        each([].slice.call($('brandKind').options), function (o) { if (/lifx|govee|yeelight|magichome/.test(o.value)) o.parentNode.removeChild(o); });
+        each([].slice.call($('brandKind').options), function (o) { if (!/^(hue|nanoleaf|tasmota|esphome|ha)$/.test(o.value)) o.parentNode.removeChild(o); });
         BRAND_FORMS.esphome[2].push(['entity', 'Light id, e.g. porch_rgb']);
         $('brandNote').textContent = 'In this web edition a light works only if it lets web pages talk to it. Home Assistant needs this site in ' +
-          'cors_allowed_origins; LIFX, Govee, Yeelight and Magic Home need the hub.';
+          'cors_allowed_origins; the other brands need the hub.';
       }
       on('brandKind', 'change', renderBrandForm);
       renderBrandForm();

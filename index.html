@@ -15,7 +15,7 @@
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <title>R²z Aurora WLED</title>
-<link rel="stylesheet" href="style.css?v=0.19.1">
+<link rel="stylesheet" href="style.css?v=0.20.0">
 </head>
 <body>
 
@@ -354,12 +354,16 @@
 
     <div class="panel">
       <h3>Other lights</h3>
-      <p class="hint">Not everything runs WLED. Add Philips Hue, Nanoleaf, LIFX, Govee, Yeelight, Tasmota, ESPHome, Magic Home controllers or anything in Home Assistant, and control,
-        group and sync them together with your WLED lights. Other brands get on/off, brightness and colour; effects stay WLED-only.</p>
+      <p class="hint">Not everything runs WLED. Add Philips Hue, Nanoleaf, LIFX, Govee, Yeelight, WiZ, Twinkly, Shelly, Pixelblaze, Tasmota, ESPHome, Tuya, Magic Home controllers,
+        Hyperion ambilights, PC RGB through OpenRGB, or anything in Home Assistant, and control,
+        group and sync them together with your WLED lights. Other brands get on/off, brightness, colour and their own built-in effects (Nanoleaf scenes, Twinkly movies, WiZ scenes and so on).</p>
       <select id="brandKind">
         <option value="hue">Philips Hue</option><option value="nanoleaf">Nanoleaf</option><option value="tasmota">Tasmota</option>
         <option value="esphome">ESPHome</option><option value="lifx">LIFX</option><option value="govee">Govee</option>
-        <option value="yeelight">Yeelight</option><option value="magichome">Magic Home / Wi-Fi LED controller</option><option value="ha">Home Assistant</option>
+        <option value="yeelight">Yeelight</option><option value="magichome">Magic Home / Wi-Fi LED controller</option>
+        <option value="twinkly">Twinkly</option><option value="wiz">WiZ</option><option value="shelly">Shelly</option><option value="pixelblaze">Pixelblaze</option>
+        <option value="openrgb">OpenRGB (PC RGB)</option><option value="hyperion">Hyperion / HyperHDR</option><option value="tuya">Tuya / Smart Life</option>
+        <option value="ha">Home Assistant</option>
       </select>
       <div id="brandForm"></div>
       <p id="brandNote" class="hint"></p>
@@ -460,7 +464,7 @@
 <div id="wall" class="wall hidden"></div>
 <div id="modal" class="modal hidden"><div class="modal-box" id="modalBox"></div></div>
 
-<script src="standalone.js?v=0.19.1"></script>
-<script src="app.js?v=0.19.1"></script>
+<script src="standalone.js?v=0.20.0"></script>
+<script src="app.js?v=0.20.0"></script>
 </body>
 </html>

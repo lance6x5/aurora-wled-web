@@ -6,6 +6,13 @@ fixes and smaller changes the patch number (0.2.1). Edits picked up automaticall
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-11-27
+
+### Added
+- Twinkly, WiZ, Shelly, Pixelblaze, OpenRGB (PC RGB), Hyperion / HyperHDR and Tuya / Smart Life lights
+- Other brands' own effects in the effect list - Nanoleaf scenes, Twinkly movies, WiZ scenes, Hyperion effects, Pixelblaze patterns, Magic Home patterns, Tasmota schemes, ESPHome and Home Assistant effects, Hue colour loop
+- Scan network also finds Shelly lights
+
 ## [0.19.1] - 2026-11-27
 
 ### Fixed
