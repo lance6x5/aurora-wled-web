@@ -6,6 +6,12 @@ fixes and smaller changes the patch number (0.2.1). Edits picked up automaticall
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-11-27
+
+### Added
+- Pixel sync (Manage > Sync) - one effect streamed LED by LED to WLED, pixel controllers, Twinkly, Nanoleaf panels, LIFX strips and Hue gradient lights at the same moment, with every other light following in one colour; on each light or across all of them as one long strip
+- E1.31 (sACN), Art-Net and DDP pixel controllers - Falcon, FPP, ESPixelStick and the like (Devices > Other lights)
+
 ## [0.20.0] - 2026-11-27
 
 ### Added

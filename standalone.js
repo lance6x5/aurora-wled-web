@@ -1073,6 +1073,10 @@
     return apply(per);
   };
   R['GET /api/prefs'] = function () { return { prefs: db.prefs }; };
+  // Pixel sync streams over UDP, which a web page can't send.
+  R['GET /api/show'] = function () { return { running: false, effects: [], lights: [], errors: {}, notes: {}, unavailable: true }; };
+  R['POST /api/show'] = function () { throw ApiError('Pixel sync needs the hub (a web page can\'t stream to lights)'); };
+  R['POST /api/show/stop'] = function () { return { running: false, effects: [], lights: [], errors: {}, notes: {} }; };
   R['POST /api/prefs'] = function (q, b) {
     var p = b.prefs || {};
     Object.keys(p).forEach(function (k) { if (PREF_KEYS[k] && Array.isArray(p[k])) db.prefs[k] = p[k].slice(0, PREF_KEYS[k]); });
