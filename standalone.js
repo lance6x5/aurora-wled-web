@@ -777,13 +777,73 @@
   }
 
   // ---- discovery: probe every address of the subnets (the browser can't do mDNS)
-  function subnetGuesses() {
+  // A web page can't read the phone's own address, so the networks to scan are worked out: the networks of lights
+  // already known, the phone's address if the browser reveals it, and whichever common home networks have a router.
+  function knownNets() {
     var nets = [];
     Object.keys(db.devices).forEach(function (k) {
-      var m = db.devices[k].host.match(/^(\d+\.\d+\.\d+)\.\d+/);
+      var m = String(db.devices[k].host).match(/^(\d+\.\d+\.\d+)\.\d+/);
       if (m && nets.indexOf(m[1] + '.0/24') < 0) nets.push(m[1] + '.0/24');
     });
-    return nets.length ? nets : ['192.168.1.0/24', '192.168.0.0/24'];
+    return nets;
+  }
+  function subnetGuesses() { var k = knownNets(); return k.length ? k : ['found automatically']; }
+  var HOME_NETS = ['192.168.0', '192.168.1', '192.168.2', '192.168.3', '192.168.4', '192.168.5', '192.168.8', '192.168.10', '192.168.11',
+    '192.168.15', '192.168.20', '192.168.29', '192.168.31', '192.168.50', '192.168.68', '192.168.86', '192.168.88', '192.168.100',
+    '192.168.123', '192.168.178', '192.168.188', '192.168.254', '192.168.43', '10.0.0', '10.0.1', '10.0.10', '10.1.1', '10.10.10',
+    '172.16.0', '172.16.1', '172.20.10'];
+  var PRIVATE_IP = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/;
+  function webrtcNets() {   // most browsers hide the address behind a .local name, but some show it
+    return new Promise(function (res) {
+      var nets = {}, pc;
+      try {
+        pc = new RTCPeerConnection({ iceServers: [] });
+        pc.createDataChannel('x');
+        pc.onicecandidate = function (e) {
+          var m = e.candidate && /(\d+\.\d+\.\d+)\.\d+/.exec(e.candidate.candidate);
+          if (m && PRIVATE_IP.test(m[0])) nets[m[1] + '.0/24'] = true;
+        };
+        pc.createOffer().then(function (o) { return pc.setLocalDescription(o); }).catch(function () {});
+      } catch (e) { return res([]); }
+      setTimeout(function () { try { pc.close(); } catch (e) {} res(Object.keys(nets)); }, 1500);
+    });
+  }
+  // Something answered at ip: a web page (opaque reply) or a quick refusal. Silence until the timeout means nobody is there.
+  function answers(ip, timeout) {
+    var t0 = Date.now(), ctl = new AbortController(), t = setTimeout(function () { ctl.abort(); }, timeout);
+    return fetch('http://' + ip + '/', { mode: 'no-cors', cache: 'no-store', signal: ctl.signal }).then(function () { return true; }, function (e) {
+      return !(e && e.name === 'AbortError') && Date.now() - t0 < timeout * 0.7;
+    }).then(function (v) { clearTimeout(t); return v; });
+  }
+  function localAccess() {   // Chrome's "access devices on your local network" permission
+    if (!navigator.permissions || !navigator.permissions.query) return Promise.resolve('unknown');
+    return navigator.permissions.query({ name: 'local-network-access' }).catch(function () {
+      return navigator.permissions.query({ name: 'local-network' });
+    }).then(function (p) { return p.state; }, function () { return 'unknown'; });
+  }
+  var access = 'unknown';
+  function findNets() {
+    return localAccess().then(function (state) {
+      access = state;
+      // While the browser asks for permission, requests wait; let the first one take as long as the answer.
+      return state === 'prompt' ? answers('192.168.1.1', 30000) : null;
+    }).then(function () {
+      var tries = [];
+      HOME_NETS.forEach(function (n) { tries.push([n, n + '.1'], [n, n + '.254']); });
+      return Promise.all(tries.map(function (t) { return answers(t[1], 1500).then(function (ok) { return ok ? t[0] + '.0/24' : null; }); }))
+        .then(function (r) {
+          var hits = r.filter(Boolean);
+          // Nearly everything "answering" means the browser is refusing every request: fall back to the usual networks.
+          if (hits.length > tries.length / 2) return ['192.168.1.0/24', '192.168.0.0/24', '10.0.0.0/24'];
+          return hits.filter(function (n, i) { return hits.indexOf(n) === i; });
+        });
+    }).then(function (routers) {
+      return webrtcNets().then(function (own) {
+        var nets = [];
+        own.concat(knownNets(), routers).forEach(function (n) { if (nets.indexOf(n) < 0) nets.push(n); });
+        return nets.slice(0, 8);
+      });
+    });
   }
   function hostsOf(net) {
     var m = String(net).trim().match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)(?:\/(\d+))?$/);
@@ -798,9 +858,17 @@
   function discover(subnets) {
     if (scanning) throw ApiError('A scan is already running', 409);
     scanning = true;
-    var nets = subnets && subnets.length ? subnets : subnetGuesses(), hosts = [];
-    try { nets.forEach(function (n) { hostsOf(n).forEach(function (h) { if (hosts.indexOf(h) < 0) hosts.push(h); }); }); }
-    catch (e) { scanning = false; throw e; }
+    return (subnets && subnets.length ? Promise.resolve(subnets) : findNets()).then(function (nets) {
+      if (!nets.length) throw ApiError("Couldn't find your home network. Type its range, e.g. 192.168.1.0/24 (the first three numbers of a light's IP address, then .0/24).");
+      return scanNets(nets);
+    }).then(function (r) {
+      if (!r.found.length && access === 'denied') throw ApiError('No lights found. This site may be blocked from your local network: allow "Local network access" in the site settings (the icon left of the address), then scan again.', 403);
+      return r;
+    }).then(function (r) { scanning = false; return r; }, function (e) { scanning = false; throw e; });
+  }
+  function scanNets(nets) {
+    var hosts = [];
+    nets.forEach(function (n) { hostsOf(n).forEach(function (h) { if (hosts.indexOf(h) < 0) hosts.push(h); }); });
     var known = Object.keys(db.devices).map(function (k) { return db.devices[k].host; }), found = [], next = 0;
     function worker() {
       if (next >= hosts.length) return Promise.resolve();
@@ -814,9 +882,8 @@
     return Promise.all(pool).then(function () {
       return Promise.all(found.map(function (f) { return pollOne(f.id); }));
     }).then(function () {
-      scanning = false;
       return { subnets: nets, found: found, 'new': found.filter(function (f) { return f['new']; }).length };
-    }, function (e) { scanning = false; throw e; });
+    });
   }
 
   // ---- problem reports & ideas: sent straight to GitHub with a key kept in this browser, or opened in GitHub
@@ -1233,5 +1300,5 @@
     ['devices', 'groups', 'scenes', 'prefs'].forEach(function (k) { if (o[k]) { db[k] = o[k]; save(k); } });
     lastPoll = 0;
   }
-  window.AuroraLocal = { api: api, exportData: exportData, importData: importData };
+  window.AuroraLocal = { api: api, exportData: exportData, importData: importData, findNets: findNets };   // findNets: for troubleshooting scans
 })();
