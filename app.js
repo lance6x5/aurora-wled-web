@@ -3924,7 +3924,7 @@
   }
 
   // ======================================================================== shell
-  var MANAGE_TABS = ['sync', 'settings', 'update'];
+  var MANAGE_TABS = ['sync', 'settings', 'update', 'automate', 'health'];
   function showTab(name) {
     if (name === 'manage') name = load('manageTab', 'sync');   // Manage reopens whichever of its pages you used last
     if (!document.getElementById('tab-' + name)) name = 'control';
@@ -3949,6 +3949,7 @@
     if (name === 'devices') renderDevicesTab();
     if (name === 'about') loadAbout();
     if (name === 'feedback') loadReports();
+    if (window.Aurora && window.Aurora.onTab) window.Aurora.onTab(name);   // screens in more.js
     // The About tab has its own full Silverlight DevTech footer; every other tab shows the bottom copyright bar.
     setBodyClass('no-agbar', name === 'about');
     store('tab', name);

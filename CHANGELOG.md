@@ -6,6 +6,12 @@ fixes and smaller changes the patch number (0.2.1). Edits picked up automaticall
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-11-27
+
+### Added
+- Schedules (Manage > Schedules) - at a time, sunrise or sunset, when someone gets home or everyone has left; turn on or off, scenes, presets, wake-up fades and pixel-sync effects for every kind of light, with the next one shown on the Control tab
+- Health (Manage > Health) - Wi-Fi signal over the day, drop-outs, restarts, power estimate and firmware for each light, with tips
+
 ## [0.21.0] - 2026-11-27
 
 ### Added
