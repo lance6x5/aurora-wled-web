@@ -104,7 +104,7 @@
   function slimInfo(info) {
     var leds = info.leds || {}, wifi = info.wifi || {};
     return { ver: info.ver, vid: info.vid, name: info.name, arch: info.arch, release: info.release, mac: info.mac, ip: info.ip,
-      product: info.product, uptime: info.uptime, leds: leds.count, rgbw: !!(leds.rgbw || ((leds.lc || 0) & 2)), signal: wifi.signal, pwr: leds.pwr };
+      product: info.product, uptime: info.uptime, leds: leds.count, rgbw: !!(leds.rgbw || ((leds.lc || 0) & 2)), signal: wifi.signal, pwr: leds.pwr, audio: !!(info.u && info.u.AudioReactive) };
   }
   function slimState(st) {
     if (!st || typeof st !== 'object') return {};

@@ -18,5 +18,41 @@
       "type": "image/png"
     }
   ],
+  "shortcuts": [
+    {
+      "name": "All on",
+      "short_name": "All on",
+      "url": "./?do=allon",
+      "icons": [
+        {
+          "src": "icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "All off",
+      "short_name": "All off",
+      "url": "./?do=alloff",
+      "icons": [
+        {
+          "src": "icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Wall panel",
+      "short_name": "Wall",
+      "url": "./?wall=1",
+      "icons": [
+        {
+          "src": "icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    }
+  ],
+  "description": "Every light, one command: WLED and other smart lights together.",
   "scope": "./"
 }
