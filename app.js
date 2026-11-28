@@ -280,9 +280,10 @@
     each(S.devices, function (d) { if (S.sel[d.id] && d.online) out.push(d.id); });
     return out;
   }
+  var KIOSK = null;   // a shared room link: All on / All off only reach that room's lights
   function onlineIds() {
     var out = [];
-    each(S.devices, function (d) { if (d.online) out.push(d.id); });
+    each(S.devices, function (d) { if (d.online && (!KIOSK || KIOSK.indexOf(d.id) >= 0)) out.push(d.id); });
     return out;
   }
   // Effects, palettes and presets come from a selected WLED light; other brands only have one colour.
@@ -695,6 +696,7 @@
     if (S.sel[d.id]) cls += ' sel';
     if (!d.online) cls += ' offline';
     else if (!st.on) cls += ' off';
+    if (KIOSK && KIOSK.indexOf(d.id) < 0) cls += ' kiosk-hide';   // a shared room link shows only that room
     if (c.root.className !== cls) c.root.className = cls;
     c.name.textContent = d.name;
     var sub, lk = c.look = d.online ? deviceLook(d) : null, look = lookText(lk);
@@ -4004,7 +4006,10 @@
   // For the extra screens in more.js.
   window.Aurora = {
     $: $, el: el, clear: clear, each: each, on: on, api: api, toast: toast, plural: plural, S: S, sliders: sliders,
-    makeSlider: makeSlider, isWled: isWled, refreshSoon: refreshSoon, showTab: showTab, STANDALONE: STANDALONE
+    makeSlider: makeSlider, isWled: isWled, refreshSoon: refreshSoon, showTab: showTab, STANDALONE: STANDALONE,
+    targets: targets, onlineIds: onlineIds, refDevice: refDevice, deviceLook: deviceLook, drawLeds: drawLeds, fxInfo: fxInfo, send: send,
+    setSelMode: setSelMode, isFav: isFav,
+    setKiosk: function (ids) { KIOSK = ids; window.Aurora.kiosk = ids; renderGrid(); }
   };
   init();
 })();

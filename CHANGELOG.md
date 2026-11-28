@@ -6,6 +6,16 @@ fixes and smaller changes the patch number (0.2.1). Edits picked up automaticall
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-11-27
+
+### Added
+- Effect browser - every effect animating in your colours, filterable by palette, 2D, sound-reactive and favourites
+- Party mode - sound-reactive effects on WLED and each brand's own effects on the other lights, in one tap
+- Zones - split a WLED strip into parts with draggable boundaries, each with its own colour and effect
+- Colours from a photo, for the selected lights, one colour per light, or Pixel sync
+- Share a room as a link or QR code that opens just that room's lights, with no setup screens
+- Home-screen shortcuts (All on, All off, Wall panel) and, in the web edition, install as an app with offline start-up
+
 ## [0.22.0] - 2026-11-27
 
 ### Added
