@@ -6,6 +6,12 @@ fixes and smaller changes the patch number (0.2.1). Edits picked up automaticall
 
 ## [Unreleased]
 
+## [0.19.1] - 2026-11-27
+
+### Fixed
+- Scan network on a phone (web edition) only looked at 192.168.0.x and 192.168.1.x; it now finds which home network the phone is on
+- The hub's scan now covers every network adapter on the hub computer
+
 ## [0.19.0] - 2026-11-27
 
 ### Added
