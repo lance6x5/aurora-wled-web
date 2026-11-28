@@ -828,3 +828,9 @@ body.kiosk .kiosk-only { display: block; }
 body.kiosk #tabs button:not([data-tab=control]) { display: none; }
 body.kiosk #tabs .nav-badge, body.kiosk .tool-strip .tool:nth-child(n+3), body.kiosk #nextEvent { display: none; }
 body.kiosk .card.kiosk-hide { display: none; }
+
+/* ---- empty Control tab: scan in place */
+.strip-empty .row.hidden { display: none; }
+.strip-empty .row { margin-top: 8px; gap: 8px; flex-wrap: wrap; }
+.strip-empty input { flex: 1; min-width: 200px; }
+button.linkish { background: none; border: none; padding: 4px 0; color: #8fb6ff; text-decoration: underline; font-size: 13px; }

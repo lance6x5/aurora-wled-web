@@ -749,11 +749,63 @@
     box.className = 'strip-empty';
     clear(box);
     box.appendChild(el('b', null, 'Find your lights'));
-    box.appendChild(document.createTextNode('Scan your network for WLED devices, or add one by its address.'));
-    var go = el('button', 'primary', 'Find devices');
+    box.appendChild(document.createTextNode('Scan the network this ' + (STANDALONE ? 'phone or tablet' : 'hub') + ' is on for lights, or add one by its address.'));
+    var go = el('button', 'primary', 'Find devices'), msg = el('p', 'hint'), manual = el('div', 'row hidden'), links = el('div', 'row');
     go.style.display = 'block';
-    go.onclick = function () { showTab('devices'); };
+    var host = el('input'), add = el('button', null, 'Add');
+    host.type = 'text';
+    host.placeholder = 'IP address, e.g. 192.168.1.50, or a range like 192.168.1.0/24';
+    manual.appendChild(host);
+    manual.appendChild(add);
+    var typeIt = el('button', 'linkish', 'Type an address instead'), more = el('button', 'linkish', 'More options');
+    typeIt.onclick = function () { manual.className = 'row'; host.focus(); };
+    more.onclick = function () { showTab('devices'); };
+    links.appendChild(typeIt);
+    links.appendChild(more);
+    function found(r, what) {
+      go.disabled = false;
+      go.textContent = 'Scan again';
+      if (r.error && /already running/.test(r.error)) {   // the hub's own start-up scan: wait for it, then look again
+        go.disabled = true;
+        go.textContent = 'Scanning…';
+        msg.textContent = 'Already looking for lights… they appear here as they are found.';
+        refreshSoon();
+        return setTimeout(function () { if (!S.devices.length) api('POST', '/api/discover', { subnets: [] }, function (res) { found(res, (res.subnets || []).join(', ') || what); }); }, 4000);
+      }
+      if (r.error) { msg.textContent = r.error; manual.className = 'row'; return; }
+      refreshSoon();
+      var n = r.found ? r.found.length : 1;
+      if (n) { var said = r.found ? 'Found ' + plural(n, 'light') : 'Light added'; toast(said); msg.textContent = said + '.'; }
+      else {
+        msg.textContent = 'No lights found on ' + what + '. Check they are switched on and on the same Wi-Fi, or type an address or range below.';
+        manual.className = 'row';
+      }
+    }
+    // Scan straight away: the networks this device is connected to (worked out by the hub, or by the browser).
+    go.onclick = function () {
+      go.disabled = true;
+      go.textContent = 'Scanning…';
+      api('GET', '/api/subnets', null, function (r) {
+        var nets = (r.subnets || []).filter(function (n) { return /^\d/.test(n); });
+        var what = nets.length ? nets.join(', ') : 'your home network';
+        msg.textContent = 'Looking for lights on ' + what + ' (up to a minute)…';
+        api('POST', '/api/discover', { subnets: [] }, function (res) { found(res, (res.subnets || []).join(', ') || what); });
+      });
+    };
+    add.onclick = function () {
+      var v = host.value.trim();
+      if (!v) return host.focus();
+      add.disabled = true;
+      msg.textContent = /\//.test(v) ? 'Scanning ' + v + '…' : 'Adding ' + v + '…';
+      function done(r) { add.disabled = false; found(r, v); }
+      if (/\//.test(v)) api('POST', '/api/discover', { subnets: v.split(/[\s,]+/) }, done);
+      else api('POST', '/api/devices/add', { host: v }, done);
+    };
+    host.onkeydown = function (e) { if (e.keyCode === 13) add.onclick(); };
     box.appendChild(go);
+    box.appendChild(msg);
+    box.appendChild(manual);
+    box.appendChild(links);
   }
 
   function renderSelInfo() {
