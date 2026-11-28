@@ -104,7 +104,7 @@
   function slimInfo(info) {
     var leds = info.leds || {}, wifi = info.wifi || {};
     return { ver: info.ver, vid: info.vid, name: info.name, arch: info.arch, release: info.release, mac: info.mac, ip: info.ip,
-      product: info.product, uptime: info.uptime, leds: leds.count, rgbw: !!(leds.rgbw || ((leds.lc || 0) & 2)), signal: wifi.signal };
+      product: info.product, uptime: info.uptime, leds: leds.count, rgbw: !!(leds.rgbw || ((leds.lc || 0) & 2)), signal: wifi.signal, pwr: leds.pwr };
   }
   function slimState(st) {
     if (!st || typeof st !== 'object') return {};
@@ -1074,6 +1074,16 @@
   };
   R['GET /api/prefs'] = function () { return { prefs: db.prefs }; };
   // Pixel sync streams over UDP, which a web page can't send.
+  // Schedules need something always running; the web edition offers light health from what it can see while open.
+  R['GET /api/automation'] = function () { return { schedules: [], location: null, phones: [], next: [], fading: [], sun: null, clock: '', unavailable: true }; };
+  R['POST /api/automation'] = function () { throw ApiError('Schedules need the hub (a web page only runs while it is open)'); };
+  R['GET /api/health'] = function () {
+    return { lights: Object.keys(db.devices).map(function (id) {
+      var v = view(id), info = v.info || {};
+      return { id: id, name: v.name, kind: v.kind, online: v.online, signal: info.signal, uptime: info.uptime, ver: info.ver, watts: info.pwr ? Math.round(info.pwr * 5 / 100) / 10 : null,
+        drops: 0, reboots: 0, history: [], tips: v.online ? [] : ['Not answering' + (v.error ? ': ' + v.error : '')] };
+    }) };
+  };
   R['GET /api/show'] = function () { return { running: false, effects: [], lights: [], errors: {}, notes: {}, unavailable: true }; };
   R['POST /api/show'] = function () { throw ApiError('Pixel sync needs the hub (a web page can\'t stream to lights)'); };
   R['POST /api/show/stop'] = function () { return { running: false, effects: [], lights: [], errors: {}, notes: {} }; };
