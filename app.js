@@ -2888,6 +2888,10 @@
     tuya: ['Tuya / Smart Life', 'Needs each light\'s device id and 16-character local key, fetched once with the free tinytuya tool (python -m tinytuya wizard). ' +
       'Tap Find to fill in the address and id, then paste the key. Protocol 3.1 and 3.3 lights only; newer ones work through Home Assistant.',
       [['host', 'IP (optional with Find)'], ['devid', 'Device id'], ['key', 'Local key', 'password']], 'Add', 'find'],
+    pixels: ['Pixel controller (E1.31 / Art-Net / DDP)', 'Falcon, FPP, ESPixelStick, xLights controllers and anything else that takes ' +
+      'E1.31 (sACN), Art-Net or DDP. Used by Pixel sync (Manage > Sync) for per-LED effects; on its own it gets on/off, brightness and colour.',
+      [['host', 'IP, e.g. 192.168.1.120'], ['count', 'Number of pixels'], ['proto', '', [['e131', 'E1.31 (sACN)'], ['artnet', 'Art-Net'], ['ddp', 'DDP']]],
+        ['universe', 'Start universe (optional)'], ['order', 'Colour order (optional), e.g. grb'], ['name', 'Name (optional)']], 'Add'],
     ha: ['Home Assistant', 'Adds any light Home Assistant controls, from any brand. Make a long-lived access token in Home Assistant: your profile > Security.',
       [['host', 'Address, e.g. http://homeassistant.local:8123'], ['token', 'Long-lived access token', 'password']], 'Connect']
   };
@@ -2897,6 +2901,12 @@
     box.appendChild(el('p', 'hint', f[1]));
     var row = el('div', 'row');
     each(f[2], function (fld) {
+      if (Array.isArray(fld[2])) {   // a choice instead of a text field
+        var sel = el('select');
+        each(fld[2], function (o) { var opt = el('option', null, o[1]); opt.value = o[0]; sel.appendChild(opt); });
+        inputs[fld[0]] = sel;
+        return row.appendChild(sel);
+      }
       var inp = el('input');
       inp.type = fld[2] || 'text';
       inp.placeholder = fld[1];
@@ -3990,5 +4000,10 @@
     poll();
   }
 
+  // For the extra screens in more.js.
+  window.Aurora = {
+    $: $, el: el, clear: clear, each: each, on: on, api: api, toast: toast, plural: plural, S: S, sliders: sliders,
+    makeSlider: makeSlider, isWled: isWled, refreshSoon: refreshSoon, showTab: showTab, STANDALONE: STANDALONE
+  };
   init();
 })();

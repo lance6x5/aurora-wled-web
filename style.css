@@ -750,3 +750,15 @@ body.standalone .standalone-only { display: block; }
 .badge.brand { background: #2b2347; color: #d9c8ff; }
 #brandKind { width: 100%; margin: 4px 0 6px; }
 #brandForm .row input { -webkit-box-flex: 1; flex: 1 1 180px; min-width: 0; }
+
+/* ---- pixel sync */
+body.standalone .hub-only { display: none; }
+.show-panel { border: 1px solid rgba(150, 120, 255, .35); background: linear-gradient(135deg, rgba(90, 60, 200, .18), rgba(20, 160, 200, .10)); }
+.show-status { font-size: 13px; color: var(--muted, #9aa); }
+.show-status.on { color: #7dffb0; font-weight: 600; }
+.show-colors { align-items: center; gap: 8px; }
+.show-colors input[type=color] { width: 44px; height: 36px; padding: 0; border: none; background: none; }
+.show-targets { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 4px 12px; margin: 10px 0; }
+.show-target { display: block; padding: 4px 0; }
+.show-target small { display: block; margin-left: 24px; opacity: .65; }
+.show-target.cant { opacity: .45; }
