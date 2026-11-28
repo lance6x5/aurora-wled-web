@@ -6,6 +6,11 @@ fixes and smaller changes the patch number (0.2.1). Edits picked up automaticall
 
 ## [Unreleased]
 
+## [0.23.1] - 2026-11-27
+
+### Changed
+- Find devices on an empty Control tab scans this device's own networks straight away, with a way to type an address or range instead of opening the Devices tab
+
 ## [0.23.0] - 2026-11-27
 
 ### Added
