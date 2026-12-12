@@ -1,4 +1,4 @@
-/* R²z Aurora WLED · © 2026 Silverlight DevTech. All rights reserved. */
+/* Aurora · © 2026 Silverlight DevTech. All rights reserved. */
 /* Hub-less mode, used by the GitHub Pages build: an in-browser stand-in for the hub's /api that talks to the
  * WLED lights directly. A secure (https) page may only reach plain-http lights on the home network in browsers
  * with Local Network Access (Chrome / Edge 142+); the first request asks for permission. Everything the hub keeps
@@ -373,7 +373,7 @@
     }
     host = cleanHost(b.host);
     if (kind === 'hue') {
-      return httpJson('http://' + host + '/api', 'POST', { devicetype: 'r2z_aurora#web' }, null, 5000).then(function (r) {
+      return httpJson('http://' + host + '/api', 'POST', { devicetype: 'aurora#web' }, null, 5000).then(function (r) {
         var err = r && r[0] && r[0].error;
         if (err) throw ApiError(err.type === 101 ? 'Press the round button on top of the Hue Bridge, then tap Pair within 30 seconds' : 'Hue Bridge: ' + err.description);
         var user = r[0].success.username;
@@ -917,7 +917,7 @@
       ['Browser', c.browser], ['Hub', c.hub], ['Lights', c.lights], ['Reported', new Date(r.created * 1000).toISOString().slice(0, 16).replace('T', ' ')]];
     return (r.details || '_No details given._') + '\n\n---\n| | |\n|---|---|\n' +
       rows.filter(function (x) { return x[1]; }).map(function (x) { return '| ' + x[0] + ' | ' + String(x[1]).replace(/\|/g, '/') + ' |'; }).join('\n') +
-      '\n\n<sub>Sent from R²z Aurora WLED</sub>';
+      '\n\n<sub>Sent from Aurora</sub>';
   }
   function reportGithub() {
     var k = db.reportKey, repo = k.repo || REPORT_REPO;
@@ -1306,11 +1306,11 @@
   }
   // Export / import everything this browser keeps, to move it to another phone or tablet.
   function exportData() {
-    return { app: 'R2z Aurora WLED', kind: 'browser-setup', version: 1, exported: new Date().toISOString(),
+    return { app: 'Aurora', kind: 'browser-setup', version: 1, exported: new Date().toISOString(),
       devices: db.devices, groups: db.groups, scenes: db.scenes, prefs: db.prefs };
   }
   function importData(o) {
-    if (!o || o.kind !== 'browser-setup') throw new Error("That isn't an R²z Aurora WLED setup file");
+    if (!o || o.kind !== 'browser-setup') throw new Error("That isn't an Aurora setup file");
     ['devices', 'groups', 'scenes', 'prefs'].forEach(function (k) { if (o[k]) { db[k] = o[k]; save(k); } });
     lastPoll = 0;
   }

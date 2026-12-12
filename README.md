@@ -1,4 +1,4 @@
-# R²z Aurora WLED · GitHub Pages edition
+# Aurora · GitHub Pages edition
 
 Open **https://lance6x5.github.io/aurora-wled-web/** to control your WLED lights from the browser, with no hub to install.
 
@@ -8,6 +8,6 @@ Open **https://lance6x5.github.io/aurora-wled-web/** to control your WLED lights
 - Lights, rooms, scenes and favourites are saved in that browser. Use **Devices > Export setup / Import setup** to copy
   them to another phone or tablet.
 - For a shared setup across every device, background status, mDNS discovery and firmware downloads from GitHub, run the
-  R²z Aurora WLED hub instead.
+  Aurora hub instead.
 
 © 2026 Silverlight DevTech. All rights reserved. This folder is generated; changes made here are overwritten.

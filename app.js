@@ -1,5 +1,5 @@
-/* R²z Aurora WLED · © 2026 Silverlight DevTech. All rights reserved. */
-/* R²z Aurora WLED front-end.
+/* Aurora · © 2026 Silverlight DevTech. All rights reserved. */
+/* Aurora front-end.
  * Deliberately plain ES5 + XMLHttpRequest (no fetch, arrow functions, let/const, Promise)
  * so it keeps working on old Android / iPad browsers. */
 (function () {
@@ -2909,7 +2909,7 @@
       b.appendChild(document.createTextNode(' in its browser (same Wi-Fi).'));
     } else {
       b.appendChild(document.createTextNode('Phones and tablets will probably not be able to reach this computer. '
-        + 'See "Open R²z Aurora WLED on your phone or tablet" on the Devices tab.'));
+        + 'See "Open Aurora on your phone or tablet" on the Devices tab.'));
     }
     b.className = 'addr-banner';
   }
@@ -3361,7 +3361,7 @@
       'folder and is never shown again or sent to any browser. You can revoke it on GitHub at any time.'));
     var steps = el('ol');
     each(['Signed in to GitHub as the repository owner, open the new fine-grained token page (button below).',
-      'Name it, e.g. "R²z Aurora reports", and pick an expiry (up to a year is fine).',
+      'Name it, e.g. "Aurora reports", and pick an expiry (up to a year is fine).',
       'Repository access: Only select repositories → ' + (g.repo || 'your repository') + '.',
       'Permissions → Repository permissions → Issues: Read and write. Nothing else is needed.',
       'Generate the token, copy it and paste it below.'], function (s) { steps.appendChild(el('li', null, s)); });
@@ -3503,7 +3503,7 @@
     }
     function skip() { store('setupDone', true); closeModal(); }
     if (step === 'Find') {
-      f.appendChild(el('h3', null, 'Welcome to R²z Aurora WLED'));
+      f.appendChild(el('h3', null, 'Welcome to Aurora'));
       f.appendChild(el('p', 'lead', S.devices.length ? 'You have ' + plural(S.devices.length, 'light') + '. Scan again to find more, or carry on.' :
         "Let's find your WLED lights. Make sure they're switched on and on the same Wi-Fi as this " + (STANDALONE ? 'phone or tablet.' : 'hub.') +
         (STANDALONE ? ' Your browser will ask to allow access to devices on your local network: allow it.' : '')));
@@ -3641,7 +3641,8 @@
     $('nightTint').className = 'night-tint' + (DISP.isNight ? '' : ' hidden');
   }
   function saveDisplay() {
-    store('display', { night: DISP.night, from: DISP.from, to: DISP.to, idle: DISP.idle, calm: DISP.calm, big: DISP.big });
+    // finish is the new design's console finish (it shares these settings); kept so switching back doesn't lose it
+    store('display', { finish: DISP.finish, night: DISP.night, from: DISP.from, to: DISP.to, idle: DISP.idle, calm: DISP.calm, big: DISP.big });
     applyDisplay();
   }
   // Back to the wall panel after a few untouched minutes (unless a dialog is open or you're typing).
@@ -3673,6 +3674,8 @@
       f.appendChild(row);
       return row;
     }
+    // Design: Classic | New (design.js). Switching opens the other design straight away and is remembered on this device.
+    if (window.AuroraDesign) seg('Design', [['classic', 'Classic'], ['new', 'New']], window.AuroraDesign.here, function (v) { window.AuroraDesign.choose(v); });
     seg('Night mode: dim, warm-red screen', [['off', 'Off'], ['auto', 'Scheduled'], ['on', 'On now']], DISP.night, function (v) {
       DISP.night = v;
       times.style.display = v === 'auto' ? '' : 'none';
@@ -3716,6 +3719,8 @@
   function initDisplay() {
     var s = load('display', null);
     if (s) for (var k in s) DISP[k] = s[k];
+    // Until "Reduce motion" is set here, follow the device's own setting (still light strips too, not only CSS).
+    else if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) DISP.calm = true;
     DISP.lastTouch = now();
     function touched() { DISP.lastTouch = now(); }
     document.addEventListener('touchstart', touched, true);
@@ -3881,8 +3886,7 @@
       });
       top.appendChild(when);
       var brand = el('div', 'wall-brand');
-      brand.appendChild(el('span', 'logo', 'R²z'));
-      brand.appendChild(el('span', 'logo-sub', 'Aurora'));
+      brand.appendChild(el('span', 'logo', 'Aurora'));
       top.appendChild(brand);
       var exit = el('button', 'wall-exit', 'Full app');
       exit.onclick = closeWall;

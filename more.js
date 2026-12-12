@@ -1,4 +1,4 @@
-/* R²z Aurora WLED · © 2026 Silverlight DevTech. All rights reserved. */
+/* Aurora · © 2026 Silverlight DevTech. All rights reserved. */
 /* Extra screens built on app.js (window.Aurora): pixel sync, schedules & presence, light health, effect browser, party mode,
  * zones, photo colours, room sharing (with QR codes), home-screen shortcuts and installing as an app.
  * Plain ES5 like app.js, so old tablets keep working. */
@@ -325,11 +325,11 @@
     });
     box.appendChild(dr);
 
-    var r2 = el('div', 'row'), act = el('select'), params = el('div', 'row');
+    var row2 = el('div', 'row'), act = el('select'), params = el('div', 'row');
     each(ACTS, function (a) { opt(act, a[0], a[1]); });
     act.value = s.action.type;
-    r2.appendChild(act);
-    box.appendChild(r2);
+    row2.appendChild(act);
+    box.appendChild(row2);
     box.appendChild(params);
     var p = {};
     function field(key, make, cap) {
@@ -881,7 +881,7 @@
     acts.appendChild(copy);
     if (navigator.share) {
       var sh = el('button', null, 'Share…');
-      sh.onclick = function () { navigator.share({ title: 'R²z Aurora · ' + sel.options[sel.selectedIndex].text, url: link.value }).catch(function () {}); };
+      sh.onclick = function () { navigator.share({ title: 'Aurora · ' + sel.options[sel.selectedIndex].text, url: link.value }).catch(function () {}); };
       acts.appendChild(sh);
     }
     make();

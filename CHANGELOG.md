@@ -1,10 +1,51 @@
 # Changelog
 
-All notable changes to R²z Aurora WLED. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+All notable changes to Aurora. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Every change is released as its own version by `tools/autosync.py`: new features bump the minor number (0.3.0),
 fixes and smaller changes the patch number (0.2.1). Edits picked up automatically wait under **Unreleased** until the next release.
 
 ## [Unreleased]
+
+## [0.25.0] - 2026-12-11
+
+### Added
+- The original design is back as the default; the new design is one tap away under Design: New
+- Design: Classic | New at the foot of the side rail on computers and landscape tablets, and under This screen (the moon button) on every screen. The switch takes effect straight away and this device remembers it
+- Both designs share everything: lights, rooms, scenes, favourites and this screen's settings stay the same when you switch, in the hub and in the web edition
+- Links you share or save (a room, the wall panel, the home-screen shortcuts) open in whichever design this device uses
+
+### Changed
+- The classic design keeps the new name: it is simply Aurora, with no extra credit lines
+- In the classic design, the keyboard focus ring is always visible, messages at the bottom of the screen are announced to screen readers, pinch-zoom is no longer blocked, and the device's "reduce motion" setting is followed
+- In the new design, This screen (the moon button) is back in the top bar on phones, and the side rail's small keys sit two by two so everything fits
+- The web edition works offline in both designs
+
+## [0.24.0] - 2026-12-11
+
+### Added
+- A new look: Aurora is now a lighting console. A matte black desk, or a grey one in light mode, with printed labels, long-throw faders on channel strips, LED keys and lit value displays
+- Fader bank on the Control tab: Master, Speed, Intensity and White as tall faders side by side. Grab a fader's cap to move it, tap the slot to jump; swiping elsewhere still scrolls the page
+- Gel book: the colour swatches are now named gels (Primary Red, Bastard Amber, Congo Blue, Open White and more), and the gel that matches the current colour is marked
+- Scene memories: scene buttons are numbered keys with an LED that stays lit on the last scene you recalled and blinks while the lights catch up
+- Blackout: the All off key is now Blackout. It stays lit after you press it, and pressing it again brings back exactly what was on (also on the wall panel)
+- Keys for a live show: 1 to 9 recall the first nine scenes, B is blackout, Esc closes a dialog
+- Console finish (moon button > This screen): match this device's light or dark setting, or always black, or always grey
+
+### Changed
+- The app is now simply called Aurora, with a fader logo, everywhere: the page title, the home-screen name, the wall panel, the hub's startup window and reports. The single-file build is now `dist/aurora.py`
+- Fixtures show a patch number key that selects them, and a power key with its own LED
+- Speed and Intensity faders stay in place for every effect; when an effect doesn't use one it is dimmed and says so, instead of disappearing
+- Effects, palettes and presets in the lists show an LED: lit for what's running, blinking for what you're previewing
+- The wall panel lost its moving coloured background; it follows the console finish instead
+- Icons are drawn line icons throughout (tool keys, favourites stars, drag handles, close and delete keys)
+- Fonts are Antonio for labels and Sarabun for text, bundled with the app (no internet needed); their licences are in THIRD-PARTY-NOTICES.md
+
+### Fixed
+- Every fader works from the keyboard (arrows, Page Up / Down, Home / End) and tells screen readers its name and value
+- Fixture selection, power keys, colour swatches and icon-only buttons have spoken names
+- Messages at the bottom of the screen are announced to screen readers
+- Keyboard focus is always visible, and pinch-zoom is no longer blocked
+- "Reduce motion" on the device is respected: no blinking LEDs or sliding messages
 
 ## [0.23.1] - 2026-11-27
 
@@ -229,12 +270,12 @@ fixes and smaller changes the patch number (0.2.1). Edits picked up automaticall
 - Every palette in the list shows its real color gradient.
 - Speed and Intensity sliders use each effect's own names and hide when unused; 2D and audio effects are tagged.
 - Argentum Labs branding: Argentum Labs mark and copyright footer in the app, copyright headers in source files, author and copyright metadata, and a proprietary LICENSE.
-- Auto-sync: every change is committed and pushed to GitHub automatically, including your own edits (Claude Code hooks and a 10-minute scheduled task, installed with `tools/install-autosync-task.ps1`).
+- Auto-sync: every change is committed and pushed to GitHub automatically, including your own edits (editor hooks and a 10-minute scheduled task, installed with `tools/install-autosync-task.ps1`).
 - CHANGELOG.md and COMMITLOG.md, both kept up to date automatically.
 
 ### Changed
-- Renamed the app to R²z Aurora WLED (every light, one command), with an aurora wordmark, new icons and a "crafted by R2" credit.
-- The shareable single file is now `dist/r2z_aurora_wled.py` (was `dist/wled_hub.py`).
+- Renamed the app to Aurora (every light, one command), with a new wordmark and new icons.
+- The shareable single file got a new name (it was `dist/wled_hub.py`).
 
 ### Fixed
 - Scrolling no longer changes effects, brightness, speed or intensity by accident.

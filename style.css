@@ -1,5 +1,5 @@
-/* R²z Aurora WLED · © 2026 Silverlight DevTech. All rights reserved. */
-/* R²z Aurora WLED - dark, touch-first. No CSS variables/grid so older tablet browsers render it. */
+/* Aurora · © 2026 Silverlight DevTech. All rights reserved. */
+/* Aurora - dark, touch-first. No CSS variables/grid so older tablet browsers render it. */
 * { box-sizing: border-box; -webkit-tap-highlight-color: rgba(0,0,0,0); }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #0f1115; color: #e8eaf0;
   font-family: -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; font-size: 16px;
@@ -834,3 +834,22 @@ body.kiosk .card.kiosk-hide { display: none; }
 .strip-empty .row { margin-top: 8px; gap: 8px; flex-wrap: wrap; }
 .strip-empty input { flex: 1; min-width: 200px; }
 button.linkish { background: none; border: none; padding: 4px 0; color: #8fb6ff; text-decoration: underline; font-size: 13px; }
+
+/* ---- Design: Classic | New (design.js). At the foot of the side rail when there is room; always under This screen. */
+.design-switch { display: none; }
+@media (orientation: landscape) and (min-width: 900px) and (min-height: 640px) {
+  .design-switch { display: block; margin: 10px 0 0; padding: 8px 0 0; border-top: 1px solid #2a3040; text-align: center; }
+  .ds-label { display: block; margin: 0 0 4px; font-size: 11px; letter-spacing: .5px; color: #8c93a5; }
+  .ds-btns { display: flex; }
+  .ds-btns button { -webkit-box-flex: 1; flex: 1 1 0; min-width: 0; min-height: 44px; margin: 0 1px; padding: 4px 0; font-size: 12px;
+    border-radius: 10px; background: #1c2130; color: #c9cfdc; }
+  .ds-btns button.on { background: #3b6fe0; color: #fff; }
+}
+body.kiosk .design-switch { display: none; }
+
+/* ---- Kept from the new design: a visible keyboard focus ring, and the device's "reduce motion" setting respected */
+button:focus-visible, .btn:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible,
+  [tabindex]:focus-visible { outline: 2px solid #7fb0ff; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  *, *:before, *:after { -webkit-transition: none !important; transition: none !important; -webkit-animation: none !important; animation: none !important; }
+}

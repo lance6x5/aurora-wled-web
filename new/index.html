@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<!-- Aurora · © 2026 Silverlight DevTech. All rights reserved. -->
+<html lang="en" data-design="new">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="author" content="Silverlight DevTech">
+<meta name="copyright" content="© 2026 Silverlight DevTech. All rights reserved.">
+<meta name="description" content="Aurora: a lighting console for your WLED lights and other smart lights, on your own network.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Aurora">
+<meta name="theme-color" content="#a5a8ad" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#070809" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="../manifest.json">
+<link rel="icon" type="image/png" href="../icon-192.png">
+<link rel="apple-touch-icon" href="../icon-192.png">
+<title>Aurora</title>
+<script src="../design.js?v=0.25.0"></script>
+<script>/* Console finish chosen on this screen (This screen > Console finish), applied before the first paint. */
+try { var f = (JSON.parse(localStorage.getItem('wledhub.display') || '{}') || {}).finish; if (f === 'black' || f === 'grey') document.documentElement.setAttribute('data-finish', f); } catch (e) {}</script>
+<link rel="stylesheet" href="style.css?v=0.25.0">
+</head>
+<body>
+
+<header id="top">
+  <div class="brand">
+    <svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M8 4v24M16 4v24M24 4v24"/><rect class="capw" x="4.5" y="16" width="7" height="5" rx="1"/><rect class="capm" x="12.5" y="8" width="7" height="5" rx="1"/><rect class="capw" x="20.5" y="19" width="7" height="5" rx="1"/></svg>
+    <span class="logo">Aurora</span><span id="conn" class="dot" role="img" aria-label="Connection to the hub"></span>
+  </div>
+  <nav id="tabs" aria-label="Sections">
+    <button data-tab="control" class="active"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v18M12 3v18M18 3v18"/><rect x="3.5" y="13" width="5" height="3.5" rx=".8"/><rect x="9.5" y="6" width="5" height="3.5" rx=".8"/><rect x="15.5" y="15" width="5" height="3.5" rx=".8"/></svg><span>Control</span></button>
+    <button data-tab="manage"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span>Manage</span><i id="badge-manage" class="nav-badge hidden"></i></button>
+    <button data-tab="devices"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="1"/><rect x="3" y="14" width="18" height="6" rx="1"/><path d="M7 7h.01M7 17h.01M11 7h6M11 17h6"/></svg><span>Devices</span><i id="badge-devices" class="nav-badge hidden"></i></button>
+    <button data-tab="about"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg><span>About</span></button>
+    <button data-tab="feedback"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="M9 9.5h6M9 12.5h4"/></svg><span>Feedback</span></button>
+  </nav>
+  <div class="top-actions">
+    <div class="power">
+      <button id="allOn" class="power-btn" title="Turn every light on">All on</button>
+      <button id="allOff" class="power-btn" aria-pressed="false" title="Blackout: every light off. Press again to bring the look back. Key: B">Blackout</button>
+    </div>
+    <div class="util">
+      <button id="wallBtn" class="pill" title="Wall panel: big scene and room buttons" aria-label="Wall panel"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7.5" height="7.5" rx="1"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1"/></svg><span>Wall</span></button>
+      <button id="displayBtn" class="pill" title="This screen: design, console finish, night mode, text size, motion" aria-label="This screen settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></button>
+      <button id="installBtn" class="pill hidden" title="Install as an app" aria-label="Install as an app"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></button>
+      <button id="fullscreen" class="pill" title="Full screen" aria-label="Full screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
+    </div>
+    <div class="design-switch" role="group" aria-labelledby="designLabel">
+      <span id="designLabel" class="ds-label">Design</span>
+      <span class="ds-btns"><button type="button" data-design="classic" title="The original look">Classic</button><button type="button" data-design="new" title="The lighting-console look">New</button></span>
+    </div>
+  </div>
+</header>
+
+<main>
+  <!-- ============================== CONTROL -->
+  <section id="tab-control" class="tab active" aria-label="Control">
+    <div class="col devices-col">
+      <div id="kioskTitle" class="kiosk-only kiosk-title"></div>
+      <div id="nextEvent" class="next-event hidden"></div>
+      <div id="toolStrip" class="tool-strip"></div>
+      <div id="addrBanner" class="addr-banner hidden"></div>
+      <div class="strip-head"><h2 class="silk">Scene memories</h2><span class="keys-hint"><kbd>1</kbd>&ndash;<kbd>9</kbd> recall &middot; <kbd>B</kbd> blackout</span><button id="scenesEdit" class="link-btn">Edit</button></div>
+      <div id="sceneStrip" class="scene-strip"></div>
+      <div class="strip-head lights-head"><h2 class="silk">Fixtures</h2><span class="lp-hint">Hold a fixture for quick controls</span><button id="arrangeBtn" class="link-btn">Arrange</button></div>
+      <div id="targetbar" class="chips" role="group" aria-label="Select fixtures"></div>
+      <div id="emptyMsg" class="hidden"></div>
+      <div id="devgrid" class="grid"></div>
+    </div>
+
+    <div class="col controls-col">
+      <div class="panel bank" id="bank" role="group" aria-label="Fader bank">
+        <div class="bank-head">
+          <div id="selInfo" class="sel-info" aria-live="polite">Nothing selected</div>
+          <div class="bank-power"><button id="selOn" class="key-on">On</button><button id="selOff">Off</button></div>
+        </div>
+        <div class="strips">
+          <div class="strip master" id="briRow">
+            <div class="readout"><span id="briVal" class="val">&ndash;</span></div>
+            <div class="fader-wrap"><div class="scale" aria-hidden="true"><i>100</i><i>75</i><i>50</i><i>25</i><i>0</i></div><div id="bri" class="rs v bri master" data-min="1" data-max="255" data-label="Master level"></div></div>
+            <div class="scribble">Master</div>
+          </div>
+          <div class="strip" id="sxRow">
+            <div class="readout"><span id="sxVal" class="val">&ndash;</span></div>
+            <div class="fader-wrap"><div class="scale" aria-hidden="true"><i>100</i><i>75</i><i>50</i><i>25</i><i>0</i></div><div id="sx" class="rs v" data-min="0" data-max="255" data-label-from="sxName"></div></div>
+            <div class="scribble" id="sxName">Speed</div>
+          </div>
+          <div class="strip" id="ixRow">
+            <div class="readout"><span id="ixVal" class="val">&ndash;</span></div>
+            <div class="fader-wrap"><div class="scale" aria-hidden="true"><i>100</i><i>75</i><i>50</i><i>25</i><i>0</i></div><div id="ix" class="rs v" data-min="0" data-max="255" data-label-from="ixName"></div></div>
+            <div class="scribble" id="ixName">Intensity</div>
+          </div>
+          <div class="strip" id="whiteRow" title="White channel, for RGBW strips">
+            <div class="readout"><span id="whiteVal" class="val">&ndash;</span></div>
+            <div class="fader-wrap"><div class="scale" aria-hidden="true"><i>100</i><i>75</i><i>50</i><i>25</i><i>0</i></div><div id="white" class="rs v" data-min="0" data-max="255" data-label="White channel (RGBW strips)"></div></div>
+            <div class="scribble">White</div>
+          </div>
+        </div>
+        <p id="bankNote" class="bank-note">Faders act on the selected fixtures. Grab a cap to move it, or tap the slot.</p>
+      </div>
+
+      <div class="programmer">
+        <div class="seg-btns ctl-tabs" id="ctlTabs" role="group" aria-label="Programmer">
+          <button data-pane="color">Colour</button>
+          <button data-pane="fx">Effects</button>
+          <button data-pane="pal">Palettes</button>
+          <button data-pane="presets">Presets</button>
+        </div>
+
+        <div class="panel" id="colorPane">
+          <div class="row between">
+            <div class="seg-btns" id="slots" role="group" aria-label="Colour slot">
+              <button data-slot="0" class="active">Colour 1</button>
+              <button data-slot="1">Colour 2</button>
+              <button data-slot="2">Colour 3</button>
+            </div>
+            <div id="colorPreview" class="preview" role="img" aria-label="Current colour"></div>
+          </div>
+          <div class="color-area">
+            <div class="mix">
+              <div class="silk">Mix</div>
+              <div class="wheel-wrap"><canvas id="wheel" aria-label="Colour wheel: drag to mix any colour"></canvas><div id="marker"></div></div>
+            </div>
+            <div class="swatch-col">
+              <div id="recentWrap" class="recent hidden"><div class="silk">Recent</div><div id="recentColors" class="swatches"></div></div>
+              <div class="silk">Gel book</div>
+              <div id="swatches" class="swatches gels" role="group" aria-label="Gel book"></div>
+              <div class="slider-label"><span>Colour temperature</span> <span id="cctVal" class="val"></span></div>
+              <div id="cct" class="rs cct" data-min="2000" data-max="6500" data-label="Colour temperature, warm to cool white"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel" id="listPane">
+          <div id="fxPanel">
+            <div class="fx-preview">
+              <canvas id="fxCanvas" aria-hidden="true"></canvas>
+              <div class="row between">
+                <div class="fx-title"><span id="fxName">&mdash;</span><span id="fxTags"></span><div id="fxNote" class="fx-note"></div></div>
+                <div class="fx-actions"><button id="fxDiscard" style="display:none">Discard</button><button id="fxApply" class="primary" disabled>Apply</button></div>
+              </div>
+              <div class="fx-help">Tap an effect, palette or preset to preview it here. Mix an effect with a palette, then tap <b>Apply</b> (or tap the item again).</div>
+              <label class="check fx-instant"><input type="checkbox" id="fxInstant"> Tap applies instantly</label>
+            </div>
+          </div>
+          <input type="text" id="search" class="search" placeholder="Search…" autocomplete="off" aria-label="Search the list">
+          <div id="list" class="list"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== SYNC -->
+  <section id="tab-sync" class="tab" aria-label="Sync">
+    <div class="seg-btns manage-nav"><button data-tab="sync">Sync</button><button data-tab="settings">Settings</button><button data-tab="update">Update</button><button data-tab="automate">Schedules</button><button data-tab="health">Health</button></div>
+    <div class="panel show-panel hub-only" id="showPanel">
+      <div class="row between"><h3>Pixel sync</h3><span id="showStatus" class="show-status"></span></div>
+      <p class="hint">One effect drawn by the hub and sent to every light you tick at the same moment, LED by LED: WLED, pixel controllers,
+        Twinkly, Nanoleaf panels and LIFX strips get every LED or panel; other lights follow it with one colour a few times a second.
+        <b>One long strip</b> runs the effect across all of them in the order listed, as if they were one strip.</p>
+      <div class="row">
+        <select id="showFx" aria-label="Pixel sync effect"></select>
+        <div class="seg-btns" id="showLayout"><button data-v="each" class="active">Each light</button><button data-v="span">One long strip</button></div>
+      </div>
+      <div class="row show-colors"><span>Colours</span>
+        <input type="color" id="showC1" value="#ff0000" aria-label="Colour 1"><input type="color" id="showC2" value="#0000ff" aria-label="Colour 2"><input type="color" id="showC3" value="#00ff00" aria-label="Colour 3"></div>
+      <div class="slider-label">Speed</div><div id="showSpeed" class="rs" data-min="0" data-max="255" data-label="Pixel sync speed"></div>
+      <div class="slider-label">Size / amount</div><div id="showIx" class="rs" data-min="0" data-max="255" data-label="Pixel sync size or amount"></div>
+      <div class="slider-label">Brightness</div><div id="showBri" class="rs bri" data-min="1" data-max="255" data-label="Pixel sync brightness"></div>
+      <div id="showTargets" class="show-targets"></div>
+      <div class="row"><button id="showGo" class="primary">Start</button><button id="showStop">Stop</button></div>
+      <p id="showNotes" class="hint"></p>
+    </div>
+
+    <p class="hint">Actions below apply to the fixtures selected on the <b>Control</b> tab (<span class="selCount">0</span> selected).</p>
+
+    <div class="card-grid">
+    <div class="panel">
+      <h3>Make devices match</h3>
+      <div class="row">
+        <label for="copySource">Copy from</label>
+        <select id="copySource" class="devSelect"></select>
+      </div>
+      <div class="row">
+        <button id="copyLook" class="primary">Copy colours &amp; effect</button>
+        <button id="copyFull">Copy full state (incl. segments)</button>
+      </div>
+      <p class="hint">"Colours &amp; effect" is safe for strips of different lengths. "Full state" also copies segment layout.</p>
+    </div>
+
+    <div class="panel">
+      <h3>Copy presets &amp; playlists</h3>
+      <div class="row">
+        <label for="presetSource">Copy from</label>
+        <select id="presetSource" class="devSelect" data-wled="1"></select>
+      </div>
+      <label class="check"><input type="checkbox" id="presetReboot" checked> Reboot targets afterwards (recommended)</label>
+      <div class="row"><button id="copyPresets" class="danger">Overwrite presets on selected</button></div>
+    </div>
+
+    <div class="panel">
+      <h3>WLED built-in sync (UDP)</h3>
+      <p class="hint">Lets devices follow each other directly, even when the hub is off. Same as the "Sync" button in the WLED app.</p>
+      <div class="row">
+        <label for="syncGroup">Sync group</label>
+        <select id="syncGroup">
+          <option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option>
+          <option value="5">5</option><option value="6">6</option><option value="7">7</option><option value="8">8</option>
+        </select>
+      </div>
+      <div class="row">
+        <button id="syncBoth" class="primary">Send + receive</button>
+        <button id="syncRecv">Receive only</button>
+        <button id="syncOff">Turn off</button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h3>Maintenance</h3>
+      <div class="row"><button id="rebootSel" class="danger">Reboot selected</button></div>
+    </div>
+    <div class="panel wide">
+      <h3>Mass update: raw JSON</h3>
+      <p class="hint">Send any WLED JSON API command to every selected device. Example: <code>{"nl":{"on":true,"dur":30}}</code> or <code>{"transition":20}</code></p>
+      <div class="row">
+        <label class="check"><input type="radio" name="rawTarget" value="state" checked> /json/state</label>
+        <label class="check"><input type="radio" name="rawTarget" value="cfg"> /json/cfg (settings, saved)</label>
+      </div>
+      <textarea id="rawJson" rows="4" placeholder='{"on":true,"bri":128}' aria-label="Raw JSON to send"></textarea>
+      <div class="row"><button id="rawSend" class="primary">Send to selected</button></div>
+    </div>
+
+    </div>
+  </section>
+
+  <!-- ============================== SETTINGS -->
+  <section id="tab-settings" class="tab" aria-label="Settings">
+    <div class="seg-btns manage-nav"><button data-tab="sync">Sync</button><button data-tab="settings">Settings</button><button data-tab="update">Update</button><button data-tab="automate">Schedules</button><button data-tab="health">Health</button></div>
+    <div class="seg-btns sub-tabs" id="setTabs">
+      <button data-set="device" class="active">Device settings</button>
+      <button data-set="network">Network (mass update)</button>
+      <button data-set="backups">Backups</button>
+      <input type="text" id="cfgPin" class="pin pinSync pin-code" pattern="[0-9]*" spellcheck="false" placeholder="Shared settings PIN (only if set)" autocomplete="off" inputmode="numeric" aria-label="Shared settings PIN"><button class="pinsBtn">Device PINs</button>
+    </div>
+
+    <div id="set-device">
+      <div class="panel">
+        <div class="row">
+          <label for="cfgDevice">Device</label>
+          <select id="cfgDevice" class="devSelect" data-wled="1"></select>
+          <button id="cfgLoad">Reload</button>
+          <a id="cfgNative" class="btn" target="_blank">WLED settings page</a>
+        </div>
+        <div id="cfgDevInfo" class="dev-info"></div>
+        <p class="hint">Every setting stored on the device. Only the fields you change are sent. Tick "Also apply to selected devices" to push the same changes to the devices selected on the Control tab. Device-specific fields (name, mDNS, network) are never copied.</p>
+      </div>
+      <div class="cfg-tools">
+        <input type="text" id="cfgSearch" placeholder="Search settings, e.g. brightness or mqtt" autocomplete="off" aria-label="Search settings"><span id="cfgMatches"></span>
+      </div>
+      <div id="cfgChips" class="chips cfg-chips"></div>
+      <div class="panel savebar slim">
+        <div class="row">
+          <div class="save-sum"><b id="cfgChanges">No changes</b><span id="cfgChangeList"></span></div>
+          <button id="cfgShowJson" class="link-btn">Show JSON</button>
+          <button id="cfgDiscard" disabled>Discard</button>
+          <button id="cfgSaveReboot" disabled>Save &amp; reboot</button>
+          <button id="cfgSave" class="primary" disabled>Save</button>
+        </div>
+        <label class="check also"><input type="checkbox" id="cfgAlso"> Also apply to selected devices (<span id="cfgAlsoCount">0</span>)</label>
+        <pre id="cfgJson" class="json hidden"></pre>
+      </div>
+      <div id="cfgEditor"></div>
+    </div>
+
+    <div id="set-network" class="hidden">
+      <div class="two-col">
+        <div class="col-a">
+      <div class="panel">
+        <h3>Wi-Fi</h3>
+        <p class="hint">Leave a field empty to keep each device's current value. Passwords go straight to the devices and are never stored on the hub.</p>
+        <div class="row">
+          <input type="text" id="netSsid" placeholder="Wi-Fi name (SSID): keep current" autocomplete="off" aria-label="Wi-Fi name (SSID)">
+          <input type="password" id="netPsk" placeholder="Wi-Fi password: keep current" autocomplete="new-password" aria-label="Wi-Fi password">
+        </div>
+        <label class="check"><input type="radio" name="netMode" value="replace" checked> Replace the main network</label>
+        <label class="check"><input type="radio" name="netMode" value="add"> Add as an extra network (WLED 0.15+, safest when moving to a new router)</label>
+      </div>
+
+      <div class="panel">
+        <h3>Fallback hotspot (WLED-AP)</h3>
+        <div class="row">
+          <input type="text" id="apSsid" placeholder="Hotspot name: keep current" autocomplete="off" aria-label="Hotspot name">
+          <input type="password" id="apPsk" placeholder="Hotspot password (8+ chars): keep" autocomplete="new-password" aria-label="Hotspot password">
+          <select id="apBehav" aria-label="When to open the hotspot">
+            <option value="">Open hotspot: keep current</option>
+            <option value="0">If no Wi-Fi after boot</option>
+            <option value="1">Whenever disconnected</option>
+            <option value="2">Always</option>
+            <option value="3">Never (button only)</option>
+          </select>
+        </div>
+      </div>
+
+        </div>
+        <div class="col-b">
+      <div class="panel">
+        <div class="row between">
+          <h3>Devices &amp; IP addresses</h3>
+          <div><button id="netAll">Select all</button><button id="netRefresh">Refresh</button></div>
+        </div>
+        <div id="netDevices"></div>
+        <label class="check"><input type="checkbox" id="netReboot" checked> Reboot devices to apply (needed for Wi-Fi and IP changes)</label>
+        <div class="row"><button id="netApply" class="danger">Apply network changes</button></div>
+        <p class="hint">A backup of every device's settings is saved on the hub first (see Backups). If a device can't join the network afterwards it opens its hotspot, so you can fix it from a phone. Tip: try one device first. After IP or Wi-Fi changes, run <b>Scan network</b> on the Devices tab to re-find devices.</p>
+      </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="set-backups" class="hidden">
+      <div class="panel">
+        <h3>Backups</h3>
+        <p class="hint">Saves each device's settings (cfg.json) and presets on the hub. Backups are also made automatically before mass settings or network changes. Restoring settings reboots the device.</p>
+        <button id="bkNow" class="primary">Back up selected devices (<span class="selCount">0</span>)</button>
+      </div>
+      <div id="bkList"></div>
+    </div>
+  </section>
+
+  <!-- ============================== UPDATE -->
+  <section id="tab-update" class="tab" aria-label="Update">
+    <div class="seg-btns manage-nav"><button data-tab="sync">Sync</button><button data-tab="settings">Settings</button><button data-tab="update">Update</button><button data-tab="automate">Schedules</button><button data-tab="health">Health</button></div>
+    <div class="two-col">
+      <div class="col-a">
+    <div class="panel">
+      <h3>Firmware files on the hub</h3>
+      <div id="fwFiles"></div>
+      <div class="row">
+        <label class="btn">Upload .bin<input type="file" id="fwUpload" accept=".bin,.gz"></label>
+        <button id="fwGithub">Get from GitHub…</button>
+      </div>
+      <div id="fwReleases"></div>
+    </div>
+
+      </div>
+      <div class="col-b">
+    <div class="panel">
+      <h3>Flash devices</h3>
+      <p class="hint">A firmware file is suggested per device based on its build (ESP32, ESP8266, …). Check it before flashing. A wrong build can brick a device. Devices are flashed one at a time.</p>
+      <div id="fwDevices"></div>
+      <div class="row">
+        <input type="password" id="fwOtaPass" placeholder="Shared OTA password (for locked devices without their own)" autocomplete="new-password" aria-label="Shared OTA password">
+        <input type="text" id="fwPin" class="pinSync pin-code" pattern="[0-9]*" spellcheck="false" placeholder="Shared settings PIN (only if set)" autocomplete="off" inputmode="numeric" aria-label="Shared settings PIN"><button class="pinsBtn">Device PINs</button>
+      </div>
+      <p class="hint">Devices with <b>Lock wireless (OTA) software update</b> turned on (WLED → Security &amp; Updates) need their OTA password, the "passphrase" in WLED. Each locked device has its own password box above; leave it blank to use the shared password here. The hub unlocks each locked device, flashes it, and locks it again afterwards. A wrong password only stops that one device. Passwords are never stored.</p>
+      <div class="row">
+        <button id="fwFlash" class="primary">Flash checked devices</button>
+      </div>
+      <div id="fwJob"></div>
+    </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== SCHEDULES -->
+  <section id="tab-automate" class="tab" aria-label="Schedules">
+    <div class="seg-btns manage-nav"><button data-tab="sync">Sync</button><button data-tab="settings">Settings</button><button data-tab="update">Update</button><button data-tab="automate">Schedules</button><button data-tab="health">Health</button></div>
+    <div class="panel standalone-only"><p class="hint">Schedules and presence need the hub: a web page only runs while it's open.</p></div>
+    <div class="panel hub-only">
+      <div class="row between"><h3>Schedules</h3><span><small id="autoClock" class="hint"></small> <button id="schedNew" class="primary">New schedule</button></span></div>
+      <p class="hint">The hub runs these for every kind of light: lights on at sunset, off at bedtime, a wake-up fade, a scene or preset, a pixel-sync effect,
+        or something when someone gets home.</p>
+      <div id="schedList"></div>
+    </div>
+    <div id="schedEdit" class="panel sched-edit hidden"></div>
+    <div class="card-grid hub-only">
+      <div class="panel">
+        <h3>Location (for sunrise and sunset)</h3>
+        <div class="row"><input type="text" id="autoLat" placeholder="Latitude, e.g. 51.5" aria-label="Latitude"><input type="text" id="autoLon" placeholder="Longitude, e.g. -0.13" aria-label="Longitude"></div>
+        <div class="row"><button id="autoSaveLoc" class="primary">Save</button><button id="autoFindLoc">Find it for me</button></div>
+        <p id="autoSun" class="hint"></p>
+      </div>
+      <div class="panel">
+        <h3>Phones (who's home)</h3>
+        <p class="hint">"Gets home" and "has left" schedules watch these phones on the Wi-Fi. Give each phone a fixed address in your router
+          and switch off its private / random Wi-Fi address for this network. Sleeping phones can take a few minutes to be noticed; leaving counts after 10 minutes away.</p>
+        <div id="phoneList"></div>
+        <div class="row"><input type="text" id="phoneName" placeholder="Name, e.g. Sam" aria-label="Phone owner's name"><input type="text" id="phoneIp" placeholder="Phone IP, e.g. 192.168.1.23" aria-label="Phone IP address"><button id="phoneAdd">Add</button></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== HEALTH -->
+  <section id="tab-health" class="tab" aria-label="Health">
+    <div class="seg-btns manage-nav"><button data-tab="sync">Sync</button><button data-tab="settings">Settings</button><button data-tab="update">Update</button><button data-tab="automate">Schedules</button><button data-tab="health">Health</button></div>
+    <div class="panel">
+      <h3>Light health</h3>
+      <p id="healthSummary" class="hint"></p>
+      <div id="healthList" class="health-grid"></div>
+    </div>
+  </section>
+
+  <!-- ============================== DEVICES -->
+  <section id="tab-devices" class="tab" aria-label="Devices">
+    <div id="addrLine" class="addr-line"></div>
+    <div id="addrDetails" class="panel hidden">
+      <h3>Open Aurora on your phone or tablet</h3>
+      <p class="hint">Type one of these addresses into the browser on a phone or tablet connected to the <b>same Wi-Fi</b> as the hub computer (not mobile data or a guest network).</p>
+      <div id="hubAddrs" class="hint">Looking up addresses&hellip;</div>
+    </div>
+
+    <div class="panel standalone-only">
+      <h3>This browser's setup</h3>
+      <p class="hint">This GitHub Pages edition runs without a hub, so your lights, rooms, scenes and favourites are saved in this browser.
+        Export them to a file and import it on another phone or tablet to set it up the same way.</p>
+      <div class="row"><button id="exportSetup" class="primary">Export setup</button><button id="importSetup">Import setup</button>
+        <input type="file" id="importFile" accept=".json,application/json" class="hidden"></div>
+    </div>
+
+    <div class="panel">
+      <h3>Devices</h3>
+      <div id="devList"></div>
+    </div>
+
+    <div class="panel">
+      <div class="row between"><h3>Groups</h3><button id="groupNew">New group</button></div>
+      <div id="groupList"></div>
+    </div>
+
+    <div class="panel">
+      <div class="row between"><h3>Find devices</h3><button id="setupBtn">Guided setup</button></div>
+      <div class="row">
+        <input type="text" id="scanSubnet" placeholder="Subnet (auto), e.g. 192.168.1.0/24" aria-label="Subnet to scan">
+        <button id="scanBtn" class="primary">Scan network</button>
+      </div>
+      <div class="row">
+        <input type="text" id="addHost" placeholder="IP or hostname, e.g. 192.168.1.50" aria-label="IP address or hostname">
+        <button id="addBtn">Add</button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h3>Other lights</h3>
+      <p class="hint">Not everything runs WLED. Add Philips Hue, Nanoleaf, LIFX, Govee, Yeelight, WiZ, Twinkly, Shelly, Pixelblaze, Tasmota, ESPHome, Tuya, Magic Home controllers,
+        Hyperion ambilights, PC RGB through OpenRGB, or anything in Home Assistant, and control,
+        group and sync them together with your WLED lights. Other brands get on/off, brightness, colour and their own built-in effects (Nanoleaf scenes, Twinkly movies, WiZ scenes and so on).</p>
+      <select id="brandKind" aria-label="Brand">
+        <option value="hue">Philips Hue</option><option value="nanoleaf">Nanoleaf</option><option value="tasmota">Tasmota</option>
+        <option value="esphome">ESPHome</option><option value="lifx">LIFX</option><option value="govee">Govee</option>
+        <option value="yeelight">Yeelight</option><option value="magichome">Magic Home / Wi-Fi LED controller</option>
+        <option value="twinkly">Twinkly</option><option value="wiz">WiZ</option><option value="shelly">Shelly</option><option value="pixelblaze">Pixelblaze</option>
+        <option value="openrgb">OpenRGB (PC RGB)</option><option value="hyperion">Hyperion / HyperHDR</option><option value="tuya">Tuya / Smart Life</option>
+        <option value="pixels">Pixel controller (E1.31 / Art-Net / DDP)</option><option value="ha">Home Assistant</option>
+      </select>
+      <div id="brandForm"></div>
+      <p id="brandNote" class="hint"></p>
+    </div>
+
+    <div class="credit">Aurora &middot; every light, one console</div>
+  </section>
+  <!-- ============================== FEEDBACK -->
+  <section id="tab-feedback" class="tab" aria-label="Feedback">
+    <div class="panel">
+      <h3>Feedback</h3>
+      <p class="hint">Tell us what's wrong or what you'd like. Each report becomes an issue on GitHub, so nothing is forgotten, and it's saved
+        here first, so nothing is lost while you're offline. When something fails, the error message has a Report button that fills in the details.</p>
+      <div class="fb-tiles">
+        <button class="fb-tile bug" data-kind="bug"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v3M5 8l2 2M19 8l-2 2M4 14h3M17 14h3M6 20l2-2M18 20l-2-2"/><rect x="8" y="7" width="8" height="12" rx="4"/></svg><b>Report a problem</b><span>Something doesn't work as it should</span></button>
+        <button class="fb-tile feature" data-kind="feature"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.4 5 5.6.8-4 3.9.9 5.5L12 15.6 7.1 18.2l.9-5.5-4-3.9 5.6-.8z"/></svg><b>Request a feature</b><span>Something new you'd like it to do</span></button>
+        <button class="fb-tile idea" data-kind="idea"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.8.8 1 1.6 1 2.5h6c0-.9.2-1.7 1-2.5A6 6 0 0 0 12 3z"/></svg><b>Suggest an improvement</b><span>Something that could work better</span></button>
+        <button class="fb-tile question" data-kind="question"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17v.5"/></svg><b>Ask a question</b><span>Not sure how something works?</span></button>
+      </div>
+      <div id="fbGithub" class="fb-github"></div>
+      <div id="fbList"></div>
+    </div>
+
+    <div class="panel">
+      <h3>Project home</h3>
+      <p class="hint">News, the latest version, instructions, and every problem and idea reported so far.</p>
+      <div class="row fb-links">
+        <a class="btn primary" id="homeLink" target="_blank" rel="noopener">Open project home</a>
+        <a class="btn" id="webLink" target="_blank" rel="noopener">Open the web edition</a>
+        <a class="btn" id="issuesLink" target="_blank" rel="noopener">See reported issues</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== ABOUT -->
+  <section id="tab-about" class="tab" aria-label="About">
+    <div class="panel about-hero">
+      <div class="about-logo brand"><svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M8 4v24M16 4v24M24 4v24"/><rect class="capw" x="4.5" y="16" width="7" height="5" rx="1"/><rect class="capm" x="12.5" y="8" width="7" height="5" rx="1"/><rect class="capw" x="20.5" y="19" width="7" height="5" rx="1"/></svg><span class="logo">Aurora</span></div>
+      <div class="about-tagline">Every light, one console.</div>
+      <div class="about-version">Version <b id="aboutVersion">&hellip;</b><span id="aboutReleased"></span></div>
+      <div class="about-links"><a id="aboutHome" target="_blank" rel="noopener">Project home</a> &middot; <a href="#" id="aboutFeedback">Feedback</a></div>
+    </div>
+
+    <div class="panel">
+      <h3>What it is</h3>
+      <p class="about-text">Aurora is a touch-friendly lighting console for every <b>WLED</b> light on your network.
+        A small hub runs on a computer, a Raspberry Pi or the tablet itself, and any browser on the same Wi-Fi becomes the desk.
+        It's designed to run full screen on an old tablet.</p>
+    </div>
+
+    <div class="panel">
+      <h3>What it does</h3>
+      <div class="about-grid">
+        <div class="feat"><b>Control everything at once</b><span>Power, master level, colours, effects, palettes, speed and intensity for all lights, a group, or the ones you pick.</span></div>
+        <div class="feat"><b>Preview before you apply</b><span>Animated previews of effects, palettes and presets. Mix an effect with a palette, see it, then apply.</span></div>
+        <div class="feat"><b>Scenes &amp; presets</b><span>Save what every light is doing and recall it in one tap or with keys 1 to 9. Presets work by name across devices.</span></div>
+        <div class="feat"><b>Blackout</b><span>Every light off in one press, and the same key brings the look back.</span></div>
+        <div class="feat"><b>Sync</b><span>Make lights match, copy presets and playlists, and switch WLED's own sync on or off.</span></div>
+        <div class="feat"><b>Every setting</b><span>Edit any device setting, and push the same change to many devices.</span></div>
+        <div class="feat"><b>Mass network update</b><span>Wi-Fi, hotspot and DHCP or static IP for many devices at once, with automatic backups.</span></div>
+        <div class="feat"><b>Firmware updates</b><span>Over-the-air updates for ESP32 and ESP8266 from GitHub releases, including OTA-locked devices.</span></div>
+        <div class="feat"><b>Every brand together</b><span>Philips Hue, Nanoleaf, LIFX, Govee, Yeelight, Tasmota, ESPHome, Magic Home and anything in Home Assistant sit alongside WLED in rooms, scenes and live sync.</span></div>
+        <div class="feat"><b>Backups</b><span>Settings and presets saved on the hub and restored in one tap.</span></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h3>This hub</h3>
+      <div id="aboutHub" class="about-hub"></div>
+    </div>
+
+    <div class="panel">
+      <div class="row between"><h3>What's new</h3><button id="aboutAll">Expand all</button></div>
+      <div id="aboutChangelog" class="changelog"></div>
+    </div>
+
+    <div class="panel">
+      <h3>Copyright &amp; license</h3>
+      <p class="about-text">&copy; <span class="ag-year">2026</span> Silverlight DevTech. All rights reserved.</p>
+      <pre id="aboutLicense" class="license"></pre>
+      <p class="hint">WLED is an independent open-source project (kno.wled.ge). Aurora works with WLED devices but is not affiliated with or endorsed by the WLED project.
+        The Antonio and Sarabun fonts are used under the SIL Open Font License 1.1.</p>
+    </div>
+
+    <div class="ag-foot">
+      <span class="ag-mark"><span class="ag-tile" aria-hidden="true"><span class="ag-num">47</span><span class="ag-sym">Ag</span></span><span class="ag-word"><span class="ag-w1">SILVERLIGHT</span><span class="ag-w2">DEVTECH &middot; EST. 2007</span></span></span>
+      <div class="ag-note">Aurora is a Silverlight DevTech project &middot; &copy; <span class="ag-year">2026</span> Silverlight DevTech. All rights reserved.</div>
+    </div>
+  </section>
+</main>
+
+<footer id="agbar" class="ag-bar">
+  <span class="ag-tile" aria-hidden="true"><span class="ag-num">47</span><span class="ag-sym">Ag</span></span><span class="ag-word"><span class="ag-w1">SILVERLIGHT</span><span class="ag-w2">DEVTECH &middot; EST. 2007</span></span>
+  <span class="ag-bar-note">Aurora &middot; &copy; <span class="ag-year">2026</span> Silverlight DevTech. All rights reserved.</span>
+  <button id="fbFooter" class="ag-report" title="Report a problem, request a feature, suggest an improvement or ask a question"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="M12 8v3M12 13.5v.5"/></svg><span>Feedback</span></button>
+</footer>
+
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="nightTint" class="night-tint hidden"></div>
+<div id="wall" class="wall hidden"></div>
+<div id="modal" class="modal hidden"><div class="modal-box" id="modalBox" role="dialog" aria-modal="true"></div></div>
+
+<script src="../standalone.js?v=0.25.0"></script>
+<script src="app.js?v=0.25.0"></script>
+<script src="more.js?v=0.25.0"></script>
+</body>
+</html>
