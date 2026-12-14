@@ -3750,7 +3750,7 @@
   function mins(hhmm) { var p = String(hhmm || '').split(':'); return (+p[0] || 0) * 60 + (+p[1] || 0); }
   function applyDisplay() {
     // Console finish: black, grey, or (auto) whatever this device's light / dark setting asks for.
-    if (DISP.finish === 'black' || DISP.finish === 'grey') document.documentElement.setAttribute('data-finish', DISP.finish);
+    if (['black', 'grey', 'walnut', 'studio', 'neon', 'contrast'].indexOf(DISP.finish) >= 0) document.documentElement.setAttribute('data-finish', DISP.finish);
     else document.documentElement.removeAttribute('data-finish');
     setBodyClass('calm', DISP.calm);
     setBodyClass('big', DISP.big);
@@ -3759,7 +3759,8 @@
     $('nightTint').className = 'night-tint' + (DISP.isNight ? '' : ' hidden');
   }
   function saveDisplay() {
-    store('display', { finish: DISP.finish, night: DISP.night, from: DISP.from, to: DISP.to, idle: DISP.idle, calm: DISP.calm, big: DISP.big });
+    // theme is the classic design's colour theme (it shares these settings); kept so switching back doesn't lose it
+    store('display', { finish: DISP.finish, theme: DISP.theme, night: DISP.night, from: DISP.from, to: DISP.to, idle: DISP.idle, calm: DISP.calm, big: DISP.big });
     applyDisplay();
   }
   // Back to the wall panel after a few untouched minutes (unless a dialog is open or you're typing).
@@ -3793,7 +3794,8 @@
     }
     // Design: Classic | New (design.js). Switching opens the other design straight away and is remembered on this device.
     if (window.AuroraDesign) seg('Design', [['classic', 'Classic'], ['new', 'New']], window.AuroraDesign.here, function (v) { window.AuroraDesign.choose(v); });
-    seg('Console finish', [['auto', 'Match this device'], ['black', 'Black'], ['grey', 'Grey']], DISP.finish || 'auto', function (v) {
+    seg('Console finish', [['auto', 'Match this device'], ['black', 'Black'], ['grey', 'Grey'], ['walnut', 'Walnut'], ['studio', 'Studio blue'],
+      ['neon', 'Neon'], ['contrast', 'High contrast']], DISP.finish || 'auto', function (v) {
       DISP.finish = v;
       saveDisplay();
     });

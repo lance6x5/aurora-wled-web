@@ -6,6 +6,30 @@ fixes and smaller changes the patch number (0.2.1). Edits picked up automaticall
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-12-14
+
+### Added
+- Sleep timer - lights dim slowly over the last few minutes, then switch off
+- Light that follows the sun - cool, bright white by day and warm white in the evening, leaving alone any light you change by hand
+- Vacation mode - lights go on and off at random through the evening while you're away
+- Scene playlists - step through your scenes every few minutes, in order or shuffled
+- Webhooks - addresses that Home Assistant, IFTTT, a doorbell or a Stream Deck can call to switch lights, recall scenes, flash a colour and put everything back, or start the sleep timer
+- Holiday themes - Christmas, Halloween, Diwali, Hanukkah, Lunar New Year, Eid, Valentine's, St Patrick's, Easter, Fourth of July, Pride and Cosy winter in one tap
+- Colour themes for the classic design - Aurora, Ocean, Sunset, Forest, Rose, Midnight, Daylight and High contrast (moon button > This screen)
+- More console finishes for the new design - Walnut, Studio blue, Neon and High contrast
+
+## [0.26.0] - 2026-12-14
+
+### Added
+- Sleep timer - lights dim slowly over the last few minutes, then switch off
+- Light that follows the sun - cool, bright white by day and warm white in the evening, leaving alone any light you change by hand
+- Vacation mode - lights go on and off at random through the evening while you're away
+- Scene playlists - step through your scenes every few minutes, in order or shuffled
+- Webhooks - addresses that Home Assistant, IFTTT, a doorbell or a Stream Deck can call to switch lights, recall scenes, flash a colour and put everything back, or start the sleep timer
+- Holiday themes - Christmas, Halloween, Diwali, Hanukkah, Lunar New Year, Eid, Valentine's, St Patrick's, Easter, Fourth of July, Pride and Cosy winter in one tap
+- Colour themes for the classic design - Aurora, Ocean, Sunset, Forest, Rose, Midnight, Daylight and High contrast (moon button > This screen)
+- More console finishes for the new design - Walnut, Studio blue, Neon and High contrast
+
 ## [0.25.0] - 2026-12-11
 
 ### Added

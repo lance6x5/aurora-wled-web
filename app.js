@@ -3634,6 +3634,8 @@
   }
   function mins(hhmm) { var p = String(hhmm || '').split(':'); return (+p[0] || 0) * 60 + (+p[1] || 0); }
   function applyDisplay() {
+    if (['ocean', 'sunset', 'forest', 'rose', 'midnight', 'daylight', 'contrast'].indexOf(DISP.theme) >= 0) document.documentElement.setAttribute('data-theme', DISP.theme);
+    else document.documentElement.removeAttribute('data-theme');
     setBodyClass('calm', DISP.calm);
     setBodyClass('big', DISP.big);
     var d = new Date(), m = d.getHours() * 60 + d.getMinutes(), a = mins(DISP.from), b = mins(DISP.to);
@@ -3642,7 +3644,7 @@
   }
   function saveDisplay() {
     // finish is the new design's console finish (it shares these settings); kept so switching back doesn't lose it
-    store('display', { finish: DISP.finish, night: DISP.night, from: DISP.from, to: DISP.to, idle: DISP.idle, calm: DISP.calm, big: DISP.big });
+    store('display', { finish: DISP.finish, theme: DISP.theme, night: DISP.night, from: DISP.from, to: DISP.to, idle: DISP.idle, calm: DISP.calm, big: DISP.big });
     applyDisplay();
   }
   // Back to the wall panel after a few untouched minutes (unless a dialog is open or you're typing).
@@ -3676,6 +3678,11 @@
     }
     // Design: Classic | New (design.js). Switching opens the other design straight away and is remembered on this device.
     if (window.AuroraDesign) seg('Design', [['classic', 'Classic'], ['new', 'New']], window.AuroraDesign.here, function (v) { window.AuroraDesign.choose(v); });
+    seg('Colour theme', [['aurora', 'Aurora'], ['ocean', 'Ocean'], ['sunset', 'Sunset'], ['forest', 'Forest'], ['rose', 'Rose'],
+      ['midnight', 'Midnight'], ['daylight', 'Daylight'], ['contrast', 'High contrast']], DISP.theme || 'aurora', function (v) {
+      DISP.theme = v;
+      saveDisplay();
+    });
     seg('Night mode: dim, warm-red screen', [['off', 'Off'], ['auto', 'Scheduled'], ['on', 'On now']], DISP.night, function (v) {
       DISP.night = v;
       times.style.display = v === 'auto' ? '' : 'none';

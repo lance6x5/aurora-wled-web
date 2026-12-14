@@ -90,6 +90,166 @@ html[data-finish="black"] {
   --shadow-pop: 0 20px 60px rgba(0, 0, 0, .7);
   --glow: rgba(255, 176, 0, .5);
 }
+/* tokens:walnut (Walnut: a warm wooden desk with amber keys) */
+html[data-finish="walnut"] {
+  color-scheme: dark;
+  --bg: #1b130d;
+  --rail: #130d08;
+  --surface: #25190f;
+  --surface-2: #302116;
+  --surface-3: #3c2b1d;
+  --field: #170f0a;
+  --line: #3e2d20;
+  --edge: #8c705a;
+  --ink: #f4e8d6;
+  --muted: #c4ab8f;
+  --accent: #ffb000;
+  --accent-ink: #ffc560;
+  --on-accent: #1a1100;
+  --sel-edge: #ffb000;
+  --link: #9fd0ff;
+  --go: #4ad48a;
+  --go-ink: #7be3a8;
+  --warn-ink: #ffd35a;
+  --warn-bg: #33240b;
+  --danger: #ff7a66;
+  --danger-bg: #b8321f;
+  --on-danger: #ffffff;
+  --focus: #fff3e0;
+  --slot: #0a0604;
+  --tick: #5c4632;
+  --cap: #e9ddcc;
+  --cap-edge: #8a7660;
+  --cap-master: #c9452e;
+  --led-off: #3e2e22;
+  --readout: #0b0705;
+  --readout-ink: #ffbe55;
+  --scrim: rgba(10, 5, 2, .7);
+  --glow: rgba(255, 176, 0, .5);
+  --shadow-key: 0 1px 0 rgba(255, 255, 255, .06) inset, 0 2px 0 rgba(0, 0, 0, .6), 0 4px 10px rgba(0, 0, 0, .35);
+  --shadow-panel: 0 1px 0 rgba(255, 255, 255, .04) inset, 0 3px 10px rgba(0, 0, 0, .35);
+  --shadow-pop: 0 20px 60px rgba(0, 0, 0, .7);
+}
+/* tokens:studio (Studio blue: a navy desk with cyan LEDs) */
+html[data-finish="studio"] {
+  color-scheme: dark;
+  --bg: #0a1020;
+  --rail: #070b17;
+  --surface: #111a2e;
+  --surface-2: #18233c;
+  --surface-3: #22304e;
+  --field: #0c1426;
+  --line: #24324f;
+  --edge: #6b7ea6;
+  --ink: #e6eefc;
+  --muted: #a3b3d2;
+  --accent: #2fd8ff;
+  --accent-ink: #7fe6ff;
+  --on-accent: #001820;
+  --sel-edge: #2fd8ff;
+  --link: #9cc8ff;
+  --go: #3fd4a0;
+  --go-ink: #74e6bf;
+  --warn-ink: #ffd35a;
+  --warn-bg: #2a240c;
+  --danger: #ff6f7d;
+  --danger-bg: #c22a3a;
+  --on-danger: #ffffff;
+  --focus: #e6f7ff;
+  --slot: #02050c;
+  --tick: #3d4d6e;
+  --cap: #d8e2f2;
+  --cap-edge: #7d8db0;
+  --cap-master: #e0475a;
+  --led-off: #263452;
+  --readout: #03060d;
+  --readout-ink: #5fe4ff;
+  --scrim: rgba(0, 4, 12, .7);
+  --glow: rgba(47, 216, 255, .5);
+  --shadow-key: 0 1px 0 rgba(255, 255, 255, .06) inset, 0 2px 0 rgba(0, 0, 0, .6), 0 4px 10px rgba(0, 0, 0, .35);
+  --shadow-panel: 0 1px 0 rgba(255, 255, 255, .04) inset, 0 3px 10px rgba(0, 0, 0, .35);
+  --shadow-pop: 0 20px 60px rgba(0, 0, 0, .7);
+}
+/* tokens:neon (Neon: black with magenta and cyan) */
+html[data-finish="neon"] {
+  color-scheme: dark;
+  --bg: #08060f;
+  --rail: #050309;
+  --surface: #120d1f;
+  --surface-2: #1b142d;
+  --surface-3: #261c3e;
+  --field: #0c0816;
+  --line: #2c2145;
+  --edge: #8d6fc4;
+  --ink: #f4ecff;
+  --muted: #bba9dc;
+  --accent: #ff3df2;
+  --accent-ink: #ff8af7;
+  --on-accent: #22001f;
+  --sel-edge: #ff3df2;
+  --link: #6ff3ff;
+  --go: #39ffb0;
+  --go-ink: #7dffcb;
+  --warn-ink: #ffe45a;
+  --warn-bg: #2c260a;
+  --danger: #ff5c7a;
+  --danger-bg: #c41f45;
+  --on-danger: #ffffff;
+  --focus: #ffffff;
+  --slot: #000000;
+  --tick: #4a3a6e;
+  --cap: #efe6ff;
+  --cap-edge: #8d7ab8;
+  --cap-master: #ff3d6e;
+  --led-off: #2e2348;
+  --readout: #030207;
+  --readout-ink: #4dfcff;
+  --scrim: rgba(5, 0, 12, .72);
+  --glow: rgba(255, 61, 242, .55);
+  --shadow-key: 0 1px 0 rgba(255, 255, 255, .06) inset, 0 2px 0 rgba(0, 0, 0, .6), 0 4px 10px rgba(0, 0, 0, .35);
+  --shadow-panel: 0 1px 0 rgba(255, 255, 255, .04) inset, 0 3px 10px rgba(0, 0, 0, .35);
+  --shadow-pop: 0 20px 60px rgba(0, 0, 0, .7);
+}
+/* tokens:contrast (High contrast: pure black and white, yellow keys) */
+html[data-finish="contrast"] {
+  color-scheme: dark;
+  --bg: #000000;
+  --rail: #000000;
+  --surface: #000000;
+  --surface-2: #141414;
+  --surface-3: #262626;
+  --field: #000000;
+  --line: #8a8a8a;
+  --edge: #ffffff;
+  --ink: #ffffff;
+  --muted: #e8e8e8;
+  --accent: #ffd400;
+  --accent-ink: #ffe14d;
+  --on-accent: #000000;
+  --sel-edge: #ffd400;
+  --link: #7fd4ff;
+  --go: #00ff7f;
+  --go-ink: #5cffa8;
+  --warn-ink: #ffe14d;
+  --warn-bg: #332b00;
+  --danger: #ff7070;
+  --danger-bg: #d10000;
+  --on-danger: #ffffff;
+  --focus: #ffffff;
+  --slot: #000000;
+  --tick: #bbbbbb;
+  --cap: #ffffff;
+  --cap-edge: #ffffff;
+  --cap-master: #ff3b30;
+  --led-off: #555555;
+  --readout: #000000;
+  --readout-ink: #ffd400;
+  --scrim: rgba(0, 0, 0, .86);
+  --glow: rgba(255, 212, 0, .6);
+  --shadow-key: 0 1px 0 rgba(255, 255, 255, .06) inset, 0 2px 0 rgba(0, 0, 0, .6), 0 4px 10px rgba(0, 0, 0, .35);
+  --shadow-panel: 0 1px 0 rgba(255, 255, 255, .04) inset, 0 3px 10px rgba(0, 0, 0, .35);
+  --shadow-pop: 0 20px 60px rgba(0, 0, 0, .7);
+}
 /* No choice made on this screen: follow the device. (Same values as tokens:black.) */
 @media (prefers-color-scheme: dark) {
   html:not([data-finish]) {
@@ -968,3 +1128,17 @@ body.kiosk .card.kiosk-hide { display: none; }
 }
 body.kiosk .design-switch { display: none; }
 @media (forced-colors: active) { .ds-btns button.on { outline: 2px solid Highlight; } }
+
+/* ---- sleep timer, holiday themes, routines (extras.js) */
+.xr-sec { padding: 4px 0 16px; margin-bottom: 12px; border-bottom: 1px solid rgba(128, 128, 128, .25); }
+.xr-check { display: block; padding: 5px 0; }
+.xr-check input { width: 20px; height: 20px; vertical-align: middle; }
+.xr-sec .row { align-items: center; gap: 8px; flex-wrap: wrap; margin: 6px 0; }
+.xr-sec input[type=number] { width: 90px; }
+.xr-mins { flex-wrap: wrap; margin: 10px 0 14px; }
+.xr-themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.xr-theme { display: flex; flex-direction: column; gap: 8px; padding: 10px; text-align: left; }
+.xr-sw { display: block; height: 30px; border-radius: 6px; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .25); }
+.xr-hook { display: flex; flex-direction: column; gap: 3px; margin: 8px 0; }
+.xr-hook span { font-size: 13px; opacity: .8; }
+.xr-hook input { width: 100%; font-size: 12px; }

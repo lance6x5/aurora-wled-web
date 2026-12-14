@@ -853,3 +853,17 @@ button:focus-visible, .btn:focus-visible, a:focus-visible, input:focus-visible, 
 @media (prefers-reduced-motion: reduce) {
   *, *:before, *:after { -webkit-transition: none !important; transition: none !important; -webkit-animation: none !important; animation: none !important; }
 }
+
+/* ---- sleep timer, holiday themes, routines (extras.js) */
+.xr-sec { padding: 4px 0 16px; margin-bottom: 12px; border-bottom: 1px solid rgba(128, 128, 128, .25); }
+.xr-check { display: block; padding: 5px 0; }
+.xr-check input { width: 20px; height: 20px; vertical-align: middle; }
+.xr-sec .row { align-items: center; gap: 8px; flex-wrap: wrap; margin: 6px 0; }
+.xr-sec input[type=number] { width: 90px; }
+.xr-mins { flex-wrap: wrap; margin: 10px 0 14px; }
+.xr-themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.xr-theme { display: flex; flex-direction: column; gap: 8px; padding: 10px; text-align: left; }
+.xr-sw { display: block; height: 30px; border-radius: 6px; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .25); }
+.xr-hook { display: flex; flex-direction: column; gap: 3px; margin: 8px 0; }
+.xr-hook span { font-size: 13px; opacity: .8; }
+.xr-hook input { width: 100%; font-size: 12px; }

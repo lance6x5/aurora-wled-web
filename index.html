@@ -15,8 +15,11 @@
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <title>Aurora</title>
-<script src="design.js?v=0.25.0"></script>
-<link rel="stylesheet" href="style.css?v=0.25.0">
+<script src="design.js?v=0.27.0"></script>
+<link rel="stylesheet" href="style.css?v=0.27.0">
+<link rel="stylesheet" href="themes.css?v=0.27.0">
+<script>/* Colour theme chosen on this screen (This screen > Colour theme), applied before the first paint. */
+try { var t = (JSON.parse(localStorage.getItem('wledhub.display') || '{}') || {}).theme; if (['ocean', 'sunset', 'forest', 'rose', 'midnight', 'daylight', 'contrast'].indexOf(t) >= 0) document.documentElement.setAttribute('data-theme', t); } catch (e) {}</script>
 </head>
 <body>
 
@@ -530,8 +533,9 @@
 <div id="wall" class="wall hidden"></div>
 <div id="modal" class="modal hidden"><div class="modal-box" id="modalBox"></div></div>
 
-<script src="standalone.js?v=0.25.0"></script>
-<script src="app.js?v=0.25.0"></script>
-<script src="more.js?v=0.25.0"></script>
+<script src="standalone.js?v=0.27.0"></script>
+<script src="app.js?v=0.27.0"></script>
+<script src="more.js?v=0.27.0"></script>
+<script src="extras.js?v=0.27.0"></script>
 </body>
 </html>
